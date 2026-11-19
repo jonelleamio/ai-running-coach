@@ -28,7 +28,8 @@ DECISIONS = {
     "source_priority": ["garmin", "samsung_health", "amazfit", "Kiprun"],
     "gps_corrections": {"104": {"distance_m": 10030, "reason": "saut GPS"}},
     "manual_entries": {"103": "saisie sans GPS"},
-    "declared_entries": {}, "garmin_only_kept": {"9002": "séance Garmin seule"},
+    "declared_entries": {"107": "saisie sans fichier, non confirmée",
+                         "108": {"reason": "course confirmée", "confirmed": True}}, "garmin_only_kept": {"9002": "séance Garmin seule"},
     "garmin_quarantine": {"9003": "import mal daté"}, "garmin_mixed_provisional": {}, "garmin_fragments": {},
     "timezone_boxes": [[-135, -125, "Pacific/Pitcairn"]],
     "gear": {"777": {"gear_id": "paire-a", "confirmed_from": None}},
@@ -75,6 +76,8 @@ class HistoryImportTest(unittest.TestCase):
             strava_row("104", t0 + dt.timedelta(days=2), 479.9, 62, "activities/e.tcx.gz", hr="160.0"),  # saut GPS
             strava_row("105", t0 + dt.timedelta(days=3), 0.2, 2),                              # fragment
             strava_row("106", t0 + dt.timedelta(days=4), 8.0, 60, "activities/f.tcx.gz", hr="155.0"),  # en voyage
+            strava_row("107", t0 + dt.timedelta(days=5), 5.0, 30),                            # déclarée, non confirmée
+            strava_row("108", t0 + dt.timedelta(days=6), 5.0, 30),                            # déclarée, confirmée
         ]
         with open(self.export / "activities.csv", "w", newline="", encoding="utf-8") as f:
             csv.writer(f).writerows([["x"] * 104] + rows)
@@ -97,7 +100,7 @@ class HistoryImportTest(unittest.TestCase):
     def test_one_canonical_session_per_real_run(self):
         canon = self.manifest()
         keys = sorted(c["canonical"] for c in canon)
-        self.assertEqual(keys, ["garmin:9002", "strava:101", "strava:104", "strava:106"])
+        self.assertEqual(keys, ["garmin:9002", "strava:101", "strava:104", "strava:106", "strava:108"])
         first = next(c for c in canon if c["canonical"] == "strava:101")
         self.assertEqual(first["linked_strava_ids"], ["102"])
         self.assertEqual(next(c for c in canon if c["canonical"] == "strava:104")["distance_m_kept"], 10030)
@@ -112,6 +115,8 @@ class HistoryImportTest(unittest.TestCase):
         self.assertEqual(statuses["103"], "exclue")
         self.assertEqual(statuses["105"], "exclue")
         self.assertEqual(statuses["9003"], "quarantaine")
+        self.assertEqual(statuses["107"], "déclarée")
+        self.assertEqual(statuses["108"], "déclarée_confirmée")
 
     def test_travel_timezone_from_gps(self):
         canon = self.manifest()
@@ -130,11 +135,17 @@ class HistoryImportTest(unittest.TestCase):
         text = next(t for n, t in todo if n.startswith("2026-10-01"))
         self.assertIn('"gear_id": "paire-b"', text)
 
+    def test_declared_entry_has_no_invented_measure(self):
+        canon = self.manifest()
+        text = next(t for n, t in H.plan(self.ws, canon, {}, {})[0] if "108" in t)
+        self.assertNotIn("elevation_gain_m", text)
+        self.assertNotIn("calories_kcal", text)
+
     def test_apply_is_idempotent_and_conforms(self):
         self.manifest()
         H.main(["apply", "--workspace", str(self.ws)])
         first = sorted(p.name for p in (self.ws / "activities").glob("*.md"))
-        self.assertEqual(len(first), 4)
+        self.assertEqual(len(first), 5)
         H.main(["apply", "--workspace", str(self.ws)])
         self.assertEqual(sorted(p.name for p in (self.ws / "activities").glob("*.md")), first)
         r = subprocess.run([sys.executable, str(REPO / "scripts/arc_index.py"), "--validate",
@@ -151,7 +162,7 @@ class HistoryImportTest(unittest.TestCase):
             '"duration_s": 2400, "strava_activity_id": "s102"}\n```\n')  # le doublon écarté, déjà importé ailleurs
         todo, skipped = H.plan(self.ws, canon, {}, {})
         self.assertEqual(sorted(skipped), ["garmin:9002", "strava:101"])
-        self.assertEqual(len(todo), 2)
+        self.assertEqual(len(todo), 3)
 
     def test_quarantine_command_protects_sync(self):
         self.manifest()

@@ -66,6 +66,7 @@ MOIS = {"janv.": 1, "févr.": 2, "mars": 3, "avr.": 4, "mai": 5, "juin": 6, "jui
 COL = dict(id=0, date=1, name=2, type=3, file=12, elapsed=15, moving=16, distance=17, gain=20,
            hr_max=30, hr_avg=31, calories=34, gear=69)
 UTC = dt.timezone.utc
+COUNTED = ("valide", "corrigée", "déclarée_confirmée")
 CREATORS = {"Samsung Health": "samsung_health", "Amazfit Pace": "amazfit", "Huami Amazfit Pace": "amazfit"}
 ARC_RE = re.compile(r"```arc\s*\n(.*?)\n```", re.S)
 LINKED_RE = re.compile(r"^- (Strava|Garmin|Doublons écartés \(Strava\)) : (.+)$", re.M)
@@ -204,10 +205,15 @@ def reconcile(strava: list, garmin: list, D: dict):
         elif sid in D.get("manual_entries", {}):
             s["status"], s["reason"] = "exclue", D["manual_entries"][sid]
         elif sid in D.get("declared_entries", {}):
-            s["status"], s["reason"] = "déclarée", D["declared_entries"][sid]
+            # Saisie sans fichier : hors volume tant que l'athlète ne l'a pas confirmée
+            # (`{"reason": …, "confirmed": true}`), comptée ensuite comme séance déclarée.
+            entry = D["declared_entries"][sid]
+            confirmed = isinstance(entry, dict) and entry.get("confirmed")
+            s["status"] = "déclarée_confirmée" if confirmed else "déclarée"
+            s["reason"] = entry["reason"] if isinstance(entry, dict) else entry
         elif (s["distance_m"] or 0) < D["fragment_max_m"]:
             s["status"], s["reason"] = "exclue", f"fragment < {D['fragment_max_m']:g} m (démarrage involontaire ou arrêt immédiat)"
-    pool = sorted([a for a in strava if a["status"] in ("valide", "corrigée")]
+    pool = sorted([a for a in strava if a["status"] in COUNTED]
                   + [g for g in garmin if g["status"] == "valide"], key=lambda a: a["start"])
     dups = []
     for i, a in enumerate(pool):
@@ -239,7 +245,7 @@ def write_manifest(out: Path, strava, garmin, canon, dups) -> dict:
         w.writerow(["origine", "strava_id", "garmin_id", "samsung_tcx_id", "source", "debut_local", "fuseau",
                     "distance_m_brute", "distance_m_retenue", "duree_s", "statut", "cle_canonique", "raison"])
         for x in sorted(strava + garmin, key=lambda x: x["start"]):
-            counted = x["status"] in ("valide", "corrigée") and x["canonical"] and not (x["origin"] == "garmin" and x["status"] == "lien")
+            counted = x["status"] in COUNTED and x["canonical"]
             w.writerow([x["origin"], x["strava_id"] or "", x["garmin_id"] or "", x["samsung_tcx_id"] or "", x["source"],
                         x["start"].astimezone(ZoneInfo(x["tz"])).isoformat(), x["tz"], round(x["distance_m"] or 0, 1),
                         round(x["distance_m_kept"], 1) if counted else 0, round(x["elapsed_s"] or 0),
@@ -337,21 +343,26 @@ def render(c: dict, gear_rules: dict, overrides: dict = None):
     blk["distance_m"] = round(c["distance_m_kept"], 1)
     if c.get("moving_s") and c["moving_s"] <= c["elapsed_s"]:
         blk["moving_duration_s"] = round(c["moving_s"])
-    if c.get("gain_m") is not None:
+    # Une saisie manuelle n'a rien mesuré : Strava y met D+ 0 et une estimation de calories, jamais
+    # recopiées (contrat : une mesure absente est absente). Un D+ exactement nul vient d'un
+    # enregistrement sans altitude, pas d'un parcours plat.
+    measured = c["source"] != "manual"
+    if measured and c.get("gain_m"):
         blk["elevation_gain_m"] = round(c["gain_m"], 1)
     if c.get("hr_avg"):
         blk["avg_hr_bpm"] = round(c["hr_avg"])
     if c.get("hr_max"):
         blk["max_hr_bpm"] = round(c["hr_max"])
-    if c.get("calories"):
+    if measured and c.get("calories"):
         blk["calories_kcal"] = round(c["calories"])
     gear = gear_for(c, day, gear_rules, overrides)
     if gear:
         blk["gear_id"] = gear
     if "avg_hr_bpm" not in blk:
         twin = c.get("linked_hr")
-        blk["missing_reason"] = {"avg_hr_bpm": (f"FC seulement dans le doublon écarté Strava {twin['strava_id']}"
-                                                if twin else "aucune FC dans l'enregistrement source")}
+        blk["missing_reason"] = {"avg_hr_bpm": (f"FC seulement dans le doublon écarté Strava {twin['strava_id']}" if twin
+                                                else "saisie manuelle sans fichier" if c["source"] == "manual"
+                                                else "aucune FC dans l'enregistrement source")}
     lines = [f"# Séance du {day} — {c.get('name') or sport}", "", "```arc", json.dumps(blk, ensure_ascii=False), "```", "",
              "Importée de l'historique réconcilié (`scripts/arc_history_import.py`).", "",
              f"- Source de l'enregistrement : {c['source']}",
@@ -361,6 +372,8 @@ def render(c: dict, gear_rules: dict, overrides: dict = None):
         lines.append(f"- Samsung Health (TCX Id) : {c['samsung_tcx_id']}")
     if c.get("linked_strava_ids"):
         lines.append(f"- Doublons écartés (Strava) : {', '.join(c['linked_strava_ids'])}")
+    if c.get("status") == "déclarée_confirmée":
+        lines.append(f"- Séance déclarée, confirmée par l'athlète (aucun fichier source) : {c['reason']}")
     if c.get("status") == "corrigée":
         lines.append(f"- Distance corrigée : {c['reason']}")
     if gear and overrides and c["canonical"] in overrides:
