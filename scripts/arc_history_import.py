@@ -309,7 +309,11 @@ def identities(c: dict) -> set:
     return ids | {Q.key("strava", s) for s in c.get("linked_strava_ids", [])}
 
 
-def gear_for(c: dict, day: str, gear_rules: dict):
+def gear_for(c: dict, day: str, gear_rules: dict, overrides: dict = None):
+    """Chaussure confirmée de la séance : déclaration de l'athlète pour CETTE séance (`gear_overrides`,
+    clé canonique), sinon matériel Strava dans sa période confirmée, sinon aucune."""
+    if overrides and c["canonical"] in overrides:
+        return overrides[c["canonical"]]["gear_id"]
     rule = gear_rules.get(c.get("gear_strava") or "")
     if not rule or not rule.get("confirmed_from"):
         return None
@@ -318,7 +322,7 @@ def gear_for(c: dict, day: str, gear_rules: dict):
     return rule["gear_id"]
 
 
-def render(c: dict, gear_rules: dict):
+def render(c: dict, gear_rules: dict, overrides: dict = None):
     start = dt.datetime.fromisoformat(c["start"]).astimezone(ZoneInfo(c["tz"]))
     day = start.date().isoformat()
     sport = "trail" if c.get("trail") else "running"
@@ -341,7 +345,7 @@ def render(c: dict, gear_rules: dict):
         blk["max_hr_bpm"] = round(c["hr_max"])
     if c.get("calories"):
         blk["calories_kcal"] = round(c["calories"])
-    gear = gear_for(c, day, gear_rules)
+    gear = gear_for(c, day, gear_rules, overrides)
     if gear:
         blk["gear_id"] = gear
     if "avg_hr_bpm" not in blk:
@@ -359,12 +363,14 @@ def render(c: dict, gear_rules: dict):
         lines.append(f"- Doublons écartés (Strava) : {', '.join(c['linked_strava_ids'])}")
     if c.get("status") == "corrigée":
         lines.append(f"- Distance corrigée : {c['reason']}")
-    if c.get("gear_strava") and not gear:
+    if gear and overrides and c["canonical"] in overrides:
+        lines.append(f"- Chaussures : {overrides[c['canonical']]['reason']}")
+    elif c.get("gear_strava") and not gear:
         lines.append(f"- Matériel Strava {c['gear_strava']} non repris : attribution non confirmée")
     return day, sport, "\n".join(lines) + "\n"
 
 
-def plan(workspace: Path, canonical: list, gear_rules: dict, quarantine: dict):
+def plan(workspace: Path, canonical: list, gear_rules: dict, quarantine: dict, overrides: dict = None):
     seen, names = existing_identities(workspace)
     todo, skipped = [], []
     for c in canonical:
@@ -372,7 +378,7 @@ def plan(workspace: Path, canonical: list, gear_rules: dict, quarantine: dict):
         if ids & seen or any(i in quarantine for i in ids):
             skipped.append(c["canonical"])
             continue
-        day, sport, text = render(c, gear_rules)
+        day, sport, text = render(c, gear_rules, overrides)
         n, name = 1, f"{day}_{sport}.md"
         while name in names:
             n += 1
@@ -411,7 +417,7 @@ def main(argv=None) -> int:
         print(f"{added} entrée(s) ajoutée(s) à {Q.QUARANTINE_FILE}")
         return 0
     canonical = json.loads((out / "canonical.json").read_text(encoding="utf-8"))
-    todo, skipped = plan(ws, canonical, D.get("gear", {}), Q.load(ws))
+    todo, skipped = plan(ws, canonical, D.get("gear", {}), Q.load(ws), D.get("gear_overrides", {}))
     print(f"{'écriture' if args.command == 'apply' else 'simulation'} : {len(todo)} fichier(s) à écrire, "
           f"{len(skipped)} sauté(s) (déjà présents ou en quarantaine), "
           f"{sum(c['distance_m_kept'] for c in canonical if c['canonical'] not in skipped) / 1000:.1f} km")

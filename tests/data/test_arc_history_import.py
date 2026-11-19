@@ -124,6 +124,12 @@ class HistoryImportTest(unittest.TestCase):
         self.assertNotIn('"gear_id"', text)
         self.assertIn("non confirmée", text)
 
+    def test_per_session_override_assigns_declared_gear(self):
+        canon = self.manifest()
+        todo, _ = H.plan(self.ws, canon, {}, {}, {"garmin:9002": {"gear_id": "paire-b", "reason": "déclarée"}})
+        text = next(t for n, t in todo if n.startswith("2026-10-01"))
+        self.assertIn('"gear_id": "paire-b"', text)
+
     def test_apply_is_idempotent_and_conforms(self):
         self.manifest()
         H.main(["apply", "--workspace", str(self.ws)])
