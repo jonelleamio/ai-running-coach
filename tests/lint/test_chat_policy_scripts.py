@@ -46,6 +46,8 @@ EXCLUDED_OPTIONS = {
                                     "--mark-notified": "écrit un état : daily-sync seulement"},
     "skills/session-parts-analyzer/scripts/analyze_session_parts.py": {
         "--garmin-host": "jamais envoyer les jetons Garmin vers un autre hôte"},
+    "scripts/arc_quarantine.py": {"--reason": "`add` l'exige : mettre une activité en quarantaine reste un geste de l'athlète",
+                                  "--status": "ne sert qu'à `add`"},
 }
 POLICY_KEYS = ("flags", "value_options", "read_options", "output_options", "multi_value_options",
                "optional_value_options", "ask_flags")

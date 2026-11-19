@@ -10,6 +10,11 @@
 /resources/
 # Exports vers des apps tierces (scripts/arc_vanoor.py) : dérivés des plans, personnels
 /exports/
+# Import d'historique (scripts/arc_history_import.py) : export officiel Strava décompressé ou zippé
+# (`export_<id athlète>`), décisions et manifestes — tous personnels
+/imports/
+/export_*/
+/export_*.zip
 
 # Secrets & tokens
 *.token

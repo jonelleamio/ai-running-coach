@@ -35,6 +35,7 @@ allowed_prefixes = [
   "python3 scripts/arc_cycle.py",
   "python3 scripts/arc_nutrition_sync.py",
   "python3 scripts/arc_weight_sync.py",
+  "python3 scripts/arc_quarantine.py",
   "python3 scripts/arc_openwearables.py",
   "python3 scripts/arc_workout_targets.py",
   "python3 scripts/arc_race_debrief.py",
@@ -95,6 +96,12 @@ read_options = ["--input"]
 
 # Poids du jour lu dans Garmin (#222) : décision pure, lit les fichiers santé, n'écrit rien et
 # n'appelle pas Garmin (réponse de get_daily_weigh_ins/get_weigh_ins passée par `--garmin` ou stdin).
+# Quarantaine des activités : `check` et `list` lisent activities/quarantine.json. `add` exige `--reason`,
+# absent d'ici : le chat ne peut donc jamais mettre une activité en quarantaine (l'athlète le fait au terminal).
+[shell.scripts."scripts/arc_quarantine.py"]
+flags = ["--json"]
+value_options = ["--garmin-id", "--strava-id", "--intervals-id", "--coros-id"]
+
 [shell.scripts."scripts/arc_weight_sync.py"]
 flags = ["--existing-only"]
 value_options = ["--garmin", "--date", "--declared-kg"]

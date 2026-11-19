@@ -323,6 +323,7 @@ import arc_legacy as L  # noqa: E402
 import arc_metrics as M  # noqa: E402
 import arc_plan_templates as PT  # noqa: E402
 import arc_prevention as PV  # noqa: E402
+import arc_quarantine as Q  # noqa: E402
 import arc_samples as S  # noqa: E402
 import arc_shoes as SH  # noqa: E402
 import arc_shoe_usage as SU  # noqa: E402
@@ -3328,6 +3329,13 @@ def index_workspace(conn, workspace: Path, today: Optional[str] = None,
     conf = settings(load_config(workspace))
     seen = set()
     counts = {"indexed": 0, "unchanged": 0, "removed": 0}
+    # Quarantaine : une liste qui change rend chaque fichier d'activité à relire, même inchangé.
+    quarantine = Q.load(workspace)
+    quarantine_fp = Q.fingerprint(workspace)
+    known_fp = conn.execute("SELECT value FROM meta WHERE key = 'quarantine_fingerprint'").fetchone()
+    if (known_fp[0] if known_fp else "") != quarantine_fp:
+        conn.execute("UPDATE source_file SET sha256 = '' WHERE kind = 'activity'")
+        conn.execute("INSERT OR REPLACE INTO meta VALUES ('quarantine_fingerprint', ?)", (quarantine_fp,))
     for path in discover(workspace):
         rel = path.relative_to(workspace).as_posix()
         seen.add(rel)
@@ -3348,7 +3356,10 @@ def index_workspace(conn, workspace: Path, today: Optional[str] = None,
         if twin_key:
             twin = conn.execute(f"SELECT source_path FROM activity WHERE {twin_key} = ? AND source_path != ?",
                                 (data[twin_key], rel)).fetchone()
-        if twin:
+        held = Q.match_block(quarantine, data) if kind == "activity" else None
+        if held:
+            issues.append(f"activité {held['source']} {held['id']} en quarantaine ({held['reason']}) : non comptée")
+        elif twin:
             # Même séance décrite dans deux fichiers : une seule charge. Le fichier
             # écarté est relu à chaque passe (sha vide) pour reprendre la main si l'autre disparaît.
             issues.append(f"doublon de {twin[0]} (même {twin_key}) : non compté")
@@ -3800,6 +3811,18 @@ def validate_file(path: Path, today: Optional[str] = None) -> Tuple[bool, List[s
     expected = classify(f"{path.parent.name}/{path.name}")
     if expected and block.get("kind") in C.KINDS and block.get("kind") != expected:
         warnings.append(f"kind « {block.get('kind')} » inattendu pour ce fichier (« {expected} » attendu)")
+    if block.get("kind") == "activity" and path.parent.name == "activities":
+        # Quarantaine persistante (`activities/quarantine.json`) : toute synchronisation valide ce
+        # qu'elle écrit, c'est donc ici qu'une activité écartée est arrêtée, même fusionnée par
+        # erreur dans le fichier d'une autre séance du même jour.
+        try:
+            hit = Q.match_block(Q.load(path.parent.parent), block)
+        except Q.QuarantineError as exc:
+            errors.append(str(exc))
+            hit = None
+        if hit:
+            errors.append(f"activité {hit['source']} {hit['id']} en quarantaine ({hit['reason']}) — "
+                          f"ne pas l'écrire, voir {Q.QUARANTINE_FILE}")
     if block.get("kind") == "health":
         _validate_health_session_advice(path, block, errors, today or date.today().isoformat())
     if block.get("kind") == "decision":

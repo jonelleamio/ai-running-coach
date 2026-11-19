@@ -83,6 +83,13 @@ exists: never fetch a substitute.
    activity with no watch involved at all, will keep matching this marker and so gets
    re-fetched on every run within `lookback_days` — harmless (an idempotent no-op merge, at
    most a wasted API call), never a data-corruption risk, so don't special-case it.
+1b. **Quarantined activities are never written.** `activities/quarantine.json` lists activities the
+   athlete set aside (re-dated imports, corrupted traces, duplicates) — kept at the source, never
+   counted. Before writing or merging an activity, run `python3 scripts/arc_quarantine.py check
+   --garmin-id <id>` (or `--strava-id`, `--intervals-id`, `--coros-id`): exit code 3 means skip it —
+   write nothing, merge nothing into another file of the same day, and say "en quarantaine" in the
+   `resume`. `arc_index.py --validate` refuses such a file anyway, and the index never counts it;
+   never edit the list yourself — it changes only on the athlete's request (`arc_quarantine.py add`).
 2. **Fetch specific dates only.** Query one date (today or yesterday) per call. Never pull multi-week ranges into the conversation.
 3. **Persist immediately.** After each fetch, write the file to `activities/` or `medical/` FIRST — ```arc block on top (see `workspace-data-contract`), prose in the document language below — then analyze from the written file.
 4. **Never paste raw JSON** into the conversation or reasoning. Extract the fields you need into the MD file; discard the rest.
