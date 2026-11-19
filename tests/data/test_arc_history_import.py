@@ -171,6 +171,12 @@ class HistoryImportTest(unittest.TestCase):
         H.main(["quarantine", "--workspace", str(self.ws)])  # relancé : rien de plus
         self.assertEqual(len(Q.load(self.ws)), 1)
 
+    def test_quarantine_command_keeps_ignored_status(self):
+        D = dict(DECISIONS, garmin_quarantine={"9003": {"reason": "écartée", "status": "ignored"}})
+        (self.ws / H.DEFAULT_DIR / "decisions.json").write_text(json.dumps(D), encoding="utf-8")
+        H.main(["quarantine", "--workspace", str(self.ws)])
+        self.assertEqual(Q.load(self.ws)["garmin:9003"]["status"], "ignored")
+
 
 if __name__ == "__main__":
     unittest.main()

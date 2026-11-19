@@ -424,7 +424,8 @@ def main(argv=None) -> int:
         print(json.dumps(write_manifest(out, strava, garmin, canon, dups), ensure_ascii=False))
         return 0
     if args.command == "quarantine":
-        added = sum(Q.add(ws, "garmin", gid, entry["reason"] if isinstance(entry, dict) else entry)
+        added = sum(Q.add(ws, "garmin", gid, entry["reason"] if isinstance(entry, dict) else entry,
+                          entry.get("status", "quarantine") if isinstance(entry, dict) else "quarantine")
                     for table in ("garmin_quarantine", "garmin_mixed_provisional")
                     for gid, entry in D.get(table, {}).items())
         print(f"{added} entrée(s) ajoutée(s) à {Q.QUARANTINE_FILE}")
