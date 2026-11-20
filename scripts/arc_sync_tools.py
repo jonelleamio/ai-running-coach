@@ -23,6 +23,8 @@ Usage (un outil par ligne) :
   arc_sync_tools.py health-denied <source> [--deny-health]
   arc_sync_tools.py deny <source> [--deny-health]
   arc_sync_tools.py shell <source> [--deny-health]   # affectations bash pour daily-sync.sh
+  --samsung-health (avec --deny-health) : santé lue chez Samsung Health — refus élargis
+  (poids, stats du jour, cycle) et, avec intervals.icu, wellness refusé aussi.
 """
 
 from __future__ import annotations
@@ -119,6 +121,26 @@ COROS_HEALTH_TOOLS = (
 # Outils santé de chaque source refusés quand la santé vient d'Open Wearables (deny_health).
 HEALTH_TOOLS = {"garmin": GARMIN_HEALTH_TOOLS, "coros": COROS_HEALTH_TOOLS}
 
+# Samsung Health (`[health].source = "samsung_health"`) : la route Samsung ne lit AUCUNE santé du
+# fournisseur principal, rétro-remplissages compris — refus élargis en plus de HEALTH_TOOLS.
+# intervals.icu : le wellness (sommeil, HRV, FC de repos) est refusé aussi — nom du serveur épinglé,
+# puis ancien nom sans préfixe (serveur eddmann pas encore mis à jour), comme write_tools.
+INTERVALS_HEALTH_TOOLS = ("icu_get_wellness_for_date", "icu_get_wellness_data")
+SAMSUNG_EXTRA_HEALTH_TOOLS = {
+    "garmin": ("get_stats", "get_daily_weigh_ins", "get_weigh_ins",
+               "get_menstrual_data_for_date", "get_menstrual_calendar"),
+    "coros": ("queryMenstruationCycles",),
+    "intervals": INTERVALS_HEALTH_TOOLS + tuple(t.removeprefix("icu_") for t in INTERVALS_HEALTH_TOOLS),
+}
+
+
+def _health_set(source: str, samsung: bool) -> tuple:
+    """Outils santé refusables pour cette source (Open Wearables, élargis pour Samsung)."""
+    tools = tuple(HEALTH_TOOLS.get(source, ()))
+    if samsung:
+        tools += SAMSUNG_EXTRA_HEALTH_TOOLS.get(source, ())
+    return tools
+
 
 def write_tools(source: str) -> List[str]:
     """Outils d'écriture d'une source. intervals : noms `icu_` du serveur épinglé, puis anciens
@@ -135,50 +157,53 @@ def write_tools(source: str) -> List[str]:
     return []
 
 
-def read_tools(source: str, garmin_whitelist: str = "", deny_health: bool = False) -> List[str]:
+def read_tools(source: str, garmin_whitelist: str = "", deny_health: bool = False,
+               samsung: bool = False) -> List[str]:
     """Outils de lecture d'une source. garmin : la liste blanche (virgules), moins tout ce qui
-    porte un préfixe d'écriture (et la santé quand elle vient d'Open Wearables)."""
+    porte un préfixe d'écriture (et la santé quand elle vient d'Open Wearables ou de Samsung)."""
+    denied = set(_health_set(source, samsung)) if deny_health else set()
     if source == "garmin":
         kept = []
         for tool in garmin_whitelist.replace(",", " ").split():
             if tool.startswith(GARMIN_WRITE_PREFIXES):
                 continue
-            if deny_health and tool in GARMIN_HEALTH_TOOLS:
+            if tool in denied:
                 continue
             kept.append(tool)
         return kept
     if source == "intervals":
-        return list(INTERVALS_READ_TOOLS)
+        return [t for t in INTERVALS_READ_TOOLS if t not in denied]
     if source == "strava":
         return list(STRAVA_READ_TOOLS)
     if source == "coros":
-        return [t for t in COROS_READ_TOOLS if not (deny_health and t in COROS_HEALTH_TOOLS)]
+        return [t for t in COROS_READ_TOOLS if t not in denied]
     return []
 
 
-def health_denied_tools(source: str, deny_health: bool) -> List[str]:
+def health_denied_tools(source: str, deny_health: bool, samsung: bool = False) -> List[str]:
     """Outils santé refusés pour cette source : vide hors du cas Open Wearables + Garmin ou COROS
-    (intervals.icu : rien n'est refusé, icu_get_wellness_for_date sert aussi au cycle)."""
+    (intervals.icu : rien n'est refusé, icu_get_wellness_for_date sert aussi au cycle) ou Samsung
+    Health (Garmin, COROS et intervals.icu, liste élargie)."""
     if deny_health:
-        return list(HEALTH_TOOLS.get(source, ()))
+        return list(_health_set(source, samsung))
     return []
 
 
-def deny_tools(source: str, deny_health: bool) -> List[str]:
+def deny_tools(source: str, deny_health: bool, samsung: bool = False) -> List[str]:
     """Écritures de la source + outils santé refusés (copilot, gemini) ; cursor sépare les deux."""
-    return write_tools(source) + health_denied_tools(source, deny_health)
+    return write_tools(source) + health_denied_tools(source, deny_health, samsung)
 
 
-def shell_assignments(source: str, deny_health: bool) -> List[str]:
+def shell_assignments(source: str, deny_health: bool, samsung: bool = False) -> List[str]:
     """Affectations bash (une par ligne, valeurs séparées par des espaces) lues par daily-sync.sh
     en un seul appel : listes de la source configurée, plus les écritures nommées de chaque
     type de serveur (la configuration OpenCode les refuse toutes)."""
     values = {
         "SYNC_GARMIN_WRITE_PREFIXES": GARMIN_WRITE_PREFIXES,
         "SYNC_WRITE_TOOLS": write_tools(source),
-        "SYNC_READ_TOOLS": read_tools(source, deny_health=deny_health),
-        "SYNC_HEALTH_DENIED_TOOLS": health_denied_tools(source, deny_health),
-        "SYNC_DENY_TOOLS": deny_tools(source, deny_health),
+        "SYNC_READ_TOOLS": read_tools(source, deny_health=deny_health, samsung=samsung),
+        "SYNC_HEALTH_DENIED_TOOLS": health_denied_tools(source, deny_health, samsung),
+        "SYNC_DENY_TOOLS": deny_tools(source, deny_health, samsung),
         "SYNC_GARMIN_WRITE_TOOLS": write_tools("garmin"),
         "SYNC_INTERVALS_WRITE_TOOLS": write_tools("intervals"),
         "SYNC_STRAVA_WRITE_TOOLS": write_tools("strava"),
@@ -194,18 +219,21 @@ def main(argv: list | None = None) -> int:
     parser.add_argument("whitelist", nargs="?", default="", help="liste blanche Garmin (read)")
     parser.add_argument("--deny-health", action="store_true",
                         help="santé lue chez Open Wearables : outils santé Garmin/COROS refusés")
+    parser.add_argument("--samsung-health", action="store_true",
+                        help="avec --deny-health : santé lue chez Samsung Health, refus élargis")
     args = parser.parse_args(argv)
+    sam = args.samsung_health
     if args.kind == "shell":
-        print("\n".join(shell_assignments(args.source, args.deny_health)))
+        print("\n".join(shell_assignments(args.source, args.deny_health, sam)))
         return 0
     if args.kind == "write":
         tools = write_tools(args.source)
     elif args.kind == "read":
-        tools = read_tools(args.source, args.whitelist, args.deny_health)
+        tools = read_tools(args.source, args.whitelist, args.deny_health, sam)
     elif args.kind == "health-denied":
-        tools = health_denied_tools(args.source, args.deny_health)
+        tools = health_denied_tools(args.source, args.deny_health, sam)
     else:
-        tools = deny_tools(args.source, args.deny_health)
+        tools = deny_tools(args.source, args.deny_health, sam)
     for tool in tools:
         print(tool)
     return 0

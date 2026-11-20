@@ -99,6 +99,11 @@ Wearables »; `minimal` = that one line only. An unreachable instance, a missing
 data is said in one line (never « tout va bien »), and the session is planned on load, history
 and declared feeling. Details: `agents/coach.md`, section HEALTH SOURCE.
 
+At `[health].source = "samsung_health"`, follow `skills/samsung-health/SKILL.md` instead of the
+source-specific health calls. In `full`, use the local helper once for today's wake date when current
+Samsung sleep has yet to be persisted. In `minimal`, report readiness unavailable without fetching
+sleep. In `off`, skip and omit the morning check. If the coach delegated above has a result, reuse it.
+
 ## Output contract
 
 **First line, fixed shape, one-line verdict** — start the line with the

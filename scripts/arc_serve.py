@@ -496,7 +496,7 @@ def api_summary(store: Store, q: dict) -> dict:
     incomplete = sum(1 for i in backfill_items if not i.get("collision"))
     week_collisions_count = sum(1 for i in backfill_items if i.get("collision"))
     sleep_debt = None
-    if settings.get("morning_check") == "full":
+    if settings.get("morning_check") == "full" and settings.get("health_source") != "samsung_health":
         # Dette de sommeil 7 j (#37), même porte que la ligne de base HRV : voir
         # ASSUMPTIONS["sleep_debt"]. Fenêtre EXACTEMENT `SLEEP_DEBT_WINDOW_DAYS` (7 j,
         # nuits d'hier à J-6 puisque la nuit de `today` n'est jamais encore mesurée) —
@@ -504,7 +504,7 @@ def api_summary(store: Store, q: dict) -> dict:
         # récupérer plus large ici n'aurait rien changé au résultat.
         sleep_rows = store.rows(
             "SELECT date, sleep_total_s FROM health_day WHERE date >= ? AND date <= ? "
-            "AND sleep_total_s IS NOT NULL",
+            "AND sleep_total_s IS NOT NULL AND COALESCE(health_source, '') <> 'samsung_health'",
             ((today - timedelta(days=M.SLEEP_DEBT_WINDOW_DAYS - 1)).isoformat(), today.isoformat()))
         sleep_by_date = {r["date"]: r["sleep_total_s"] for r in sleep_rows}
         sleep_debt = M.sleep_debt_7d(sleep_by_date, today, I.athlete_sleep_need_s(athlete))
@@ -696,9 +696,12 @@ def api_health(store: Store, q: dict) -> dict:
     default_source = settings.get("data_source") or HS.DEFAULT_DATA_SOURCE
     # Un fichier sans mesure (douleur seule) n'a pas de clé : il ne définit ni la source courante ni un changement.
     key_by_date = {d: k for d, r in by_date.items() if (k := HS.row_key(r, default_source)) is not None}
-    current_key = HS.current_key(rows, today.isoformat(), default_source) or HS.source_key(
-        settings.get("health_source") if settings.get("health_source") == "openwearables" else None,
-        settings.get("health_provider"), default_source)
+    source = settings.get("health_source")
+    if source == "samsung_health":
+        current_key = source
+    else:
+        current_key = HS.current_key(rows, today.isoformat(), default_source) or HS.source_key(
+            source if source == "openwearables" else None, settings.get("health_provider"), default_source)
     hrv_baseline_by_date = {}
     sleep_debt_by_date = {}
     if mode == "full":
@@ -712,9 +715,11 @@ def api_health(store: Store, q: dict) -> dict:
         # (rien hors "full", voir ASSUMPTIONS["sleep_debt"]). Besoin lu au profil
         # (`athlete.sleep_need_s`), sinon 7 h 30 par défaut — résolution partagée
         # avec `sleep_debt_today` de la CLI (`arc_index.athlete_sleep_need_s`).
-        sleep_by_date = {d: r["sleep_total_s"] for d, r in by_date.items() if r["sleep_total_s"] is not None}
-        need_s = I.athlete_sleep_need_s(store.one("SELECT sleep_need_s FROM athlete LIMIT 1"))
-        sleep_debt_by_date = {p["date"]: p for p in M.sleep_debt_series(sleep_by_date, start_date, today, need_s)}
+        if settings.get("health_source") != "samsung_health":
+            sleep_by_date = {d: r["sleep_total_s"] for d, r in by_date.items()
+                             if r["sleep_total_s"] is not None and r["health_source"] != "samsung_health"}
+            need_s = I.athlete_sleep_need_s(store.one("SELECT sleep_need_s FROM athlete LIMIT 1"))
+            sleep_debt_by_date = {p["date"]: p for p in M.sleep_debt_series(sleep_by_date, start_date, today, need_s)}
     series = []
     for i in range(days):
         day = date.fromisoformat(start) + timedelta(days=i)
@@ -757,7 +762,7 @@ def api_health(store: Store, q: dict) -> dict:
     # changement de source sur la période (la bande personnelle ne couvre alors que chaque source pour
     # elle-même). Utilisateur par défaut (une seule source principale) : sortie inchangée.
     changed = len({key_by_date[d] for d in key_by_date if d >= start}) > 1
-    if source == "openwearables" or changed:
+    if source in ("openwearables", "samsung_health") or changed:
         out["source"] = {"health_source": source, "health_provider": provider, "label": HS.label(current_key),
                          "changed": changed}
     return out

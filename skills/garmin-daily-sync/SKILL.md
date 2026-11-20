@@ -184,6 +184,17 @@ Remote Control) et l'IDE partagent. Il délègue tout à l'agent `coach` et au s
   `activities/YYYY-MM-DD_<type>_2.md` (puis `_3`…), jamais par-dessus la première. Sans
   cela la surveillance reverrait la même séance manquante à chaque passage.
 
+## Samsung Health morning check
+
+When `[health].source = "samsung_health"`, load `skills/samsung-health/SKILL.md` for all morning
+health fetches, merges and verdicts. Keep processing activities and workouts according to `[data].source`.
+In `full`, call `python3 scripts/arc_samsung_health.py health-day --date <D> --json` once per date
+that still needs a check. Copy its `arc` object only when it supplies a duration. Preserve
+athlete-entered fields and previous source measurements as described in the skill. Summarize only
+availability and the manual snapshot caveat. If `arc` is null, report why
+and leave the health file alone so a later run can retry. In `minimal`, report readiness unavailable
+without fetching sleep. In `off`, skip and omit the morning check.
+
 ## Déroulé
 
 1. Déléguer à l'agent **`coach`** (outil `task`, prompt en anglais + « Respond in <langue des
@@ -207,15 +218,21 @@ Remote Control) et l'IDE partagent. Il délègue tout à l'agent `coach` et au s
    > `add_weigh_in`/`delete_weigh_ins`). **If `[health].source = "openwearables"` (#221): the sleep, HRV, readiness and resting HR items above
    > do NOT come from `garmin` — read them with ONE `python3 scripts/arc_openwearables.py health-day --date <date> --json` per date, persist its `arc` object as is,
    > and follow the « Source de la santé » rules of the skill (no Garmin health tool, no body battery, no stress, no Garmin sleep score or readiness key in that file,
-   > no health file at all — weigh-in included — while the night is not there yet: no `sleep_total_s` and no HRV).** If a not-yet-synced file already exists for that
-   > date, MERGE the fetched Garmin fields into it — same file, never a second one for the
+   > no health file at all — weigh-in included — while the night is not there yet: no `sleep_total_s` and no HRV).**
+   > **If `[health].source = "samsung_health"`: follow this skill's Samsung Health morning check in
+   > place of the health fetches above, including the weigh-in. Continue the activity sync if health
+   > is unavailable or disabled. For Samsung Health, the steps below for health file creation,
+   > merge, origin, verdict and past-day completion apply only when its dedicated skill permits
+   > them.** If a not-yet-synced file already exists for that
+   > date, MERGE the fetched fields into it — same file, never a second one for the
    > same session — preserving every athlete-declared key it already carries (`carbs_g`,
    > `fluid_intake_ml`, `rpe`, `gear_id`, `gear_ids`, `weight_pre_kg`, `weight_post_kg` on an activity;
    > `pain` on a health file) exactly as declared. Persist each file immediately using the
    > workspace conventions (`AGENTS.md`: file names; load the `workspace-data-contract` skill
    > and open every file with its ```arc JSON block — `kind: activity` with
    > `garmin_activity_id`, `location` and `splits`, `kind: health` with `morning_check` set to
-   > the configured mode and, whenever the file carries a measurement, `health_source` (`garmin` or `intervals` from `[data].source`; `openwearables` with the provider and device as returned by `health-day`). **Gear (#133, `[data].source = "garmin"` only):** for each activity
+   > the configured mode. Use the actual measurement provider for `health_source`; when a
+   > `health-day` helper provides the data, copy its `health_source` and provenance. **Gear (#133, `[data].source = "garmin"` only):** for each activity
    > that is NEW in this run (never for a file that already carried its Garmin data —
    > `garmin-sync-efficiency`, one `get_activity_gear(activity_id)` call per new activity, no
    > more), pass the `uuid` values of its shoes (`gearTypeName` shoes only; ignore other gear types) to
@@ -227,7 +244,7 @@ Remote Control) et l'IDE partagent. Il délègue tout à l'agent `coach` et au s
    > `conflict` (Garmin says A, athlete says B — athlete kept) and any `unmapped_garmin` /
    > `ambiguous` result (NOT `ignored_garmin`: those stay silent) in your summary, once per gear, by gear NAME (from `get_activity_gear`'s `displayName`,
    > never a raw uuid), never attribute them. NEVER call `add_gear_to_activity` here, nor any Garmin nutrition/hydration write (`log_food`, `log_custom_food`, `create_custom_food`, `add_hydration_data`). For TODAY's `medical/YYYY-MM-DD_health.md`, when `morning_check` is
-   > `full` or `minimal`, record the gatekeeper `verdict` (`green`/`amber`/`red`) and
+   > `full` or `minimal` and the source permits a file write, record the gatekeeper `verdict` (`green`/`amber`/`red`) and
    > `verdict_reason` per the morning-check rules (`agents/medical.md`) — never leave it to
    > chance, step 4 below depends on it; document language from `config/workspace.toml` for
    > the prose below the block). **The verdict is applied to TODAY's planned session, never left
@@ -237,7 +254,7 @@ Remote Control) et l'IDE partagent. Il délègue tout à l'agent `coach` et au s
    > line of the prose — with its `reason_sentence`, word for word. Never write an advice that names
    > another kind of session than the planned one ("easy jog at most" on a strength day), and never
    > re-derive the action yourself. `status: "no_verdict"`, or a failed command: write no
-   > `session_advice` and say nothing about the session. A PAST day's health file that has
+   > `session_advice` and say nothing about the session. With primary Garmin health in `full` only, a PAST day's health file that has
    > `body_battery_high` but no `body_battery_low` is completed with one `get_stats` call
    > (`garmin-sync-efficiency`, rule 5's exception) even though it counts as synced. Validate each file with `python3 scripts/arc_index.py
    > --validate <file>` and fix what it reports. Never dump raw JSON into the conversation.
@@ -245,7 +262,9 @@ Remote Control) et l'IDE partagent. Il délègue tout à l'agent `coach` et au s
    > of files created or merged, and a 5-line maximum summary (new activities:
    > type/distance/D+/HR avg/HRR; sleep score; HRV status vs baseline; readiness score; any
    > alert such as low HRV, poor sleep, HRR missing), plus `day-advice`'s `notification` and
-   > `decision_needed` fields as returned.
+   > `decision_needed` fields as returned. For Samsung Health, the summary contains only local
+   > availability or snapshot context at the configured level. Omit Samsung values, IDs, raw payloads
+   > and health-derived decision text from the summary. At `off`, omit the health line entirely.
 2. **Échantillons FIT (#42, best-effort)** : pour chaque activité running/trail dont un
    fichier a été créé à l'étape 1, télécharger son FIT : `python3
    skills/fit-download/scripts/download_fit.py <garmin_activity_id | intervals_activity_id | s<strava_activity_id> | coros_activity_id> --json` (sans

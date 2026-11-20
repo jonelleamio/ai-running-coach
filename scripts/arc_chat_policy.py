@@ -93,6 +93,7 @@ DEFAULTS = {
                                    "python3 scripts/garmin_gear_backfill.py", "python3 scripts/arc_guardrails.py",
                                    "python3 scripts/arc_workout_targets.py", "python3 scripts/arc_race_debrief.py",
                                    "python3 scripts/coach_doctor.py", "python3 scripts/arc_openwearables.py",
+                                   "python3 scripts/arc_samsung_health.py",
                                    "python3 skills/session-parts-analyzer/scripts/analyze_session_parts.py"],
               "stdin_scripts": ["scripts/arc_log.py"], "arc_read_dirs": [".arc/fit"]},
     "web": {"fetch_domains": ["wttr.in", "overpass-api.de", "nominatim.openstreetmap.org", *RACE_CALENDAR_DOMAINS],
@@ -152,6 +153,9 @@ DEFAULT_SCRIPTS = {
     },
     "scripts/arc_openwearables.py": {
         "flags": ["--json"], "value_options": ["--date", "--timeout"],
+    },
+    "scripts/arc_samsung_health.py": {
+        "flags": ["--json"], "value_options": ["--date"],
     },
     "skills/session-parts-analyzer/scripts/analyze_session_parts.py": {
         "flags": ["--quiet"],

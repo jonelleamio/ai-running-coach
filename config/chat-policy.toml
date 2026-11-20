@@ -37,6 +37,7 @@ allowed_prefixes = [
   "python3 scripts/arc_weight_sync.py",
   "python3 scripts/arc_quarantine.py",
   "python3 scripts/arc_openwearables.py",
+  "python3 scripts/arc_samsung_health.py",
   "python3 scripts/arc_workout_targets.py",
   "python3 scripts/arc_race_debrief.py",
   "python3 scripts/arc_vanoor.py",
@@ -113,6 +114,10 @@ read_options = ["--input"]
 [shell.scripts."scripts/arc_openwearables.py"]
 flags = ["--json"]
 value_options = ["--date", "--timeout"]
+
+[shell.scripts."scripts/arc_samsung_health.py"]
+flags = ["--json"]
+value_options = ["--date"]
 
 [shell.scripts."scripts/arc_race_pacing.py"]
 flags = ["--memory", "--rebuild", "--dem", "--no-dem", "--no-night", "--no-altitude"]

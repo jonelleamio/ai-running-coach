@@ -113,6 +113,7 @@ def load_settings(workspace: Path) -> dict:
 
     Une valeur invalide retombe sur son défaut : le watcher tourne sans
     surveillance, il ne doit jamais mourir sur une faute de frappe."""
+    from arc_health_source import effective_health_source
     from arc_index import load_config
 
     try:
@@ -128,6 +129,7 @@ def load_settings(workspace: Path) -> dict:
         "recheck_window_min": _int(sync.get("recheck_window_min"), DEFAULTS["recheck_window_min"]),
         "lookback_days": _int(sync.get("lookback_days"), DEFAULTS["lookback_days"], 1),
         "morning_check": (config.get("health") or {}).get("morning_check", "full"),
+        "health_source": effective_health_source(config, warn=False)[0],
         "source": (config.get("data") or {}).get("source", "garmin"),
     }
     fallback = sync.get("fallback_times", DEFAULTS["fallback_times"])
@@ -413,7 +415,8 @@ def detect_triggers(probe, workspace: Path, settings: dict, today: date) -> list
             continue
         if started >= oldest and activity_id not in known:
             triggers.append(f"activity:{activity_id}")
-    if settings["morning_check"] != "off" and not health_file_exists(workspace, today):
+    if (settings.get("health_source") != "samsung_health"
+            and settings["morning_check"] != "off" and not health_file_exists(workspace, today)):
         if probe.sleep_ready(today):
             triggers.append("morning")
     return sorted(triggers)

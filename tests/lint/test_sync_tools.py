@@ -103,6 +103,39 @@ def _cli(*args: str) -> list:
     return buf.getvalue().split()
 
 
+class SyncToolsSamsungHealthTest(unittest.TestCase):
+    """Samsung Health : aucune santé du fournisseur principal, rétro-remplissages compris."""
+
+    def test_samsung_widens_garmin_and_coros_health_denials(self):
+        garmin = arc_sync_tools.health_denied_tools("garmin", True, samsung=True)
+        for tool in ("get_hrv_data", "get_stats", "get_weigh_ins", "get_menstrual_calendar"):
+            self.assertIn(tool, garmin)
+        self.assertIn("queryMenstruationCycles",
+                      arc_sync_tools.health_denied_tools("coros", True, samsung=True))
+        whitelist = "get_activities,get_stats,get_daily_weigh_ins,get_hrv_data"
+        self.assertEqual(arc_sync_tools.read_tools("garmin", whitelist, True, samsung=True),
+                         ["get_activities"])
+
+    def test_samsung_denies_intervals_wellness_under_both_names(self):
+        denied = arc_sync_tools.health_denied_tools("intervals", True, samsung=True)
+        for tool in ("get_wellness_for_date", "icu_get_wellness_for_date",
+                     "get_wellness_data", "icu_get_wellness_data"):
+            self.assertIn(tool, denied)
+        read = arc_sync_tools.read_tools("intervals", deny_health=True, samsung=True)
+        self.assertNotIn("icu_get_wellness_for_date", read)
+        self.assertIn("icu_get_activities_by_date", read)
+
+    def test_without_samsung_lists_are_unchanged(self):
+        self.assertEqual(arc_sync_tools.health_denied_tools("intervals", True), [])
+        self.assertNotIn("get_stats", arc_sync_tools.health_denied_tools("garmin", True))
+        self.assertIn("icu_get_wellness_for_date", arc_sync_tools.read_tools("intervals", deny_health=True))
+
+    def test_cli_flag(self):
+        out = subprocess.run([sys.executable, str(SCRIPT), "shell", "intervals", "--deny-health",
+                              "--samsung-health"], capture_output=True, text=True, check=True).stdout
+        self.assertIn("icu_get_wellness_data", out.split("SYNC_HEALTH_DENIED_TOOLS=", 1)[1].splitlines()[0])
+
+
 class SyncToolsCliTest(unittest.TestCase):
     """Sous-commandes appelées par install.sh (write, health-denied) et par les tests (read, deny)."""
 

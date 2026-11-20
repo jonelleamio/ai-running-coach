@@ -63,9 +63,9 @@ WEIGHT_ORIGINS = ("garmin", "chat")
 # `[data].source`. Une seule source santé par fichier. `coros` (#168) : montre COROS lue par son MCP
 # officiel avec `[data].source = "coros"` — récupération et score de sommeil COROS vont dans
 # `provider_scores`, jamais dans les clés Garmin.
-HEALTH_SOURCES = ("garmin", "intervals", "openwearables", "coros")
+HEALTH_SOURCES = ("garmin", "intervals", "openwearables", "coros", "samsung_health")
 # Sources dont les scores natifs ne sont JAMAIS des valeurs Garmin (`GARMIN_ONLY_HEALTH_KEYS` refusées).
-NON_GARMIN_SCORE_SOURCES = ("openwearables", "coros")
+NON_GARMIN_SCORE_SOURCES = ("openwearables", "coros", "samsung_health")
 # Catégories d'un score NATIF de fabricant (`health.provider_scores`) ; la charge (`strain`) n'est pas un
 # signal de récupération et n'a pas toujours d'échelle bornée : exclue.
 PROVIDER_SCORE_CATEGORIES = ("readiness", "recovery", "sleep")
@@ -474,6 +474,7 @@ SCHEMA = {
             "health_device": "str",
             "hrv_sdnn_ms": "num+",
             "provider_scores": "[provider_score]",
+            "samsung_sleep": "{samsung_sleep}",
             "verdict": _enum(VERDICT),
             "verdict_reason": "str",
             # Consigne sur la ou les séances prévues ce jour-là, recopiée de
@@ -758,6 +759,19 @@ SUBSCHEMA = {
         "required": {"category": _enum(PROVIDER_SCORE_CATEGORIES), "value": "num",
                      "scale_min": "num", "scale_max": "num", "provider": "str"},
         "optional": {"qualifier": "str"},
+    },
+    "samsung_sleep": {
+        "required": {
+            "schema_version": "int+",
+            "provider": _enum(("samsung_health_sdk",)),
+            "source_record_id": "str",
+            "last_successful_import_at": "datetime_tz",
+        },
+        "optional": {
+            "source_app_id": "str",
+            "source_updated_at": "datetime_tz",
+            "zone_offset_seconds": "int",
+        },
     },
     # `nutrition.garmin_pushed` / `activity.garmin_pushed` (#167) : une entrée par écriture
     # confirmée par l'athlète vers Garmin Connect. `key` (empreinte déterministe de
@@ -1103,6 +1117,13 @@ def _is_number(value) -> bool:
     return isinstance(value, (int, float)) and not isinstance(value, bool)
 
 
+def parse_datetime(value: str) -> datetime:
+    """Parse ISO timestamps, including Samsung nanoseconds on Python 3.9."""
+    value = re.sub(r"(?<=:\d\d)\.(\d{1,9})(?=Z|[+-]\d\d:\d\d|$)",
+                   lambda m: "." + m[1][:6].ljust(6, "0"), value)
+    return datetime.fromisoformat(value.replace("Z", "+00:00"))
+
+
 def _check_value(spec: str, value, where: str, errors: list, warnings: list) -> None:
     """Vérifie une valeur non nulle contre son type."""
     def fail(expected: str) -> None:
@@ -1351,7 +1372,7 @@ def _check_value(spec: str, value, where: str, errors: list, warnings: list) -> 
             fail("une date-heure ISO 8601")
             return
         try:
-            datetime.fromisoformat(value.replace("Z", "+00:00"))
+            parse_datetime(value)
         except ValueError:
             fail("une date-heure ISO 8601")
         return
@@ -1363,7 +1384,7 @@ def _check_value(spec: str, value, where: str, errors: list, warnings: list) -> 
             fail("une date-heure ISO 8601 avec fuseau (Z ou +HH:MM)")
             return
         try:
-            parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+            parsed = parse_datetime(value)
         except ValueError:
             fail("une date-heure ISO 8601 avec fuseau (Z ou +HH:MM)")
             return
@@ -1900,6 +1921,38 @@ def _check_health_provenance(data: dict, errors: list) -> None:
     source = data.get("health_source")
     if data.get("health_provider") is not None and source != "openwearables":
         errors.append("health.health_provider : exige health_source « openwearables »")
+    samsung = data.get("samsung_sleep")
+    if source == "samsung_health":
+        if not isinstance(samsung, dict):
+            errors.append("health.samsung_sleep is required for Samsung Health.")
+        else:
+            schema = SUBSCHEMA["samsung_sleep"]
+            if samsung.keys() - schema["required"].keys() - schema["optional"].keys():
+                errors.append("health.samsung_sleep contains unsupported provenance fields.")
+            if samsung.get("schema_version") != 1:
+                errors.append("health.samsung_sleep.schema_version must be 1.")
+            offset = samsung.get("zone_offset_seconds")
+            if offset is not None and (type(offset) is not int or not -64800 <= offset <= 64800):
+                errors.append("health.samsung_sleep.zone_offset_seconds must be between -64800 and 64800.")
+            record_id = samsung.get("source_record_id")
+            if isinstance(record_id, str) and not record_id.strip():
+                errors.append("health.samsung_sleep.source_record_id cannot be empty.")
+        duration = data.get("sleep_total_s")
+        if not _is_number(duration) or not 0 <= duration <= (2**63 - 1) / 1_000_000_000:
+            errors.append("Samsung Health requires an observed sleep duration.")
+        if data.get("sleep_start") is not None:
+            _check_value("datetime_tz", data["sleep_start"], "health.sleep_start", errors, [])
+        _check_value("datetime_tz", data.get("sleep_end"), "health.sleep_end", errors, [])
+        if data.get("morning_check") != "full":
+            errors.append("Samsung Health sleep requires morning_check = full.")
+        for key in ("health_device", "provider_scores", "hrv_overnight_ms", "hrv_sdnn_ms", "resting_hr_bpm",
+                    "hrv_baseline_low_ms", "hrv_baseline_high_ms", "hrv_status", "hrv_personal_low_ms",
+                    "hrv_personal_high_ms", "hrv_personal_status", "sleep_deep_s", "sleep_light_s",
+                    "sleep_rem_s", "sleep_awake_s"):
+            if data.get(key) is not None:
+                errors.append(f"health.{key} is unavailable for Samsung Health sleep snapshots.")
+    elif samsung is not None:
+        errors.append("health.samsung_sleep requires health_source = samsung_health.")
     if source in NON_GARMIN_SCORE_SOURCES:
         for key in GARMIN_ONLY_HEALTH_KEYS:
             if data.get(key) is not None:

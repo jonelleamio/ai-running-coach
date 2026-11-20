@@ -92,7 +92,7 @@ souhaitez pas que votre entraînement dépende de ces données.
 
 ```toml
 [health]
-source = "primary"   # primary | openwearables
+source = "primary"   # primary | openwearables | samsung_health
 
 [health.openwearables]
 base_url = ""        # URL de l'API (pas celle du portail)
@@ -106,6 +106,7 @@ stale_after_h = 36   # au-delà, les données sont dites périmées
 |---|---|
 | `primary` | Défaut : la santé vient de `[data].source` (Garmin, intervals.icu, COROS, rien avec Strava). Comportement inchangé. |
 | `openwearables` | Santé lue depuis une instance Open Wearables auto-hébergée, en lecture seule. **Jamais** pour des données Garmin. **Disponible à l'installation** (`./install.sh --health-source openwearables --ow-url … --ow-provider …`, [Installation](open-wearables.md#installation), #220) et contrôlée par `/coach-doctor` ; lue par `coach`, `medical` et `/garmin-daily-sync` pour le bilan matinal (#221) : un seul appel par jour, aucun outil santé Garmin, score natif nommé et jamais converti ([Le bilan matinal avec Open Wearables](open-wearables.md#le-bilan-matinal-avec-open-wearables)). |
+| `samsung_health` | Read sleep from a local Samsung Health snapshot in the full morning check. Set it in `workspace.user.toml` as described in [Samsung Health setup](samsung-health.md). |
 
 Une valeur invalide donne `primary` et un avertissement ; un `provider` `garmin`
 (la donnée Garmin passe en direct) ou `strava` (aucune donnée de santé) est refusé de

@@ -66,6 +66,10 @@ ne propose jamais non plus `/coach-setup`, même sur une installation neuve.
 
 Ne jamais réactiver silencieusement un niveau plus strict que celui configuré.
 
+With the opt-in `[health].source = "samsung_health"`, follow the local sleep check
+in [Samsung Health morning check](skills/samsung-health/SKILL.md) in place of provider-specific
+health fetches and the triad below. Activities and workouts follow `[data].source`.
+
 **Avec `[data].source = "intervals"` (#68) :** intervals.icu n'a pas de score de
 readiness algorithmique équivalent à celui de Garmin — seul un champ
 `subjective.readiness` existe côté intervals.icu, une valeur manuelle du jour

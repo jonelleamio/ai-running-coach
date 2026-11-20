@@ -57,8 +57,11 @@ HEALTH_SOURCE="$(toml_get health source primary | tr '[:upper:]' '[:lower:]' | t
 HEALTH_OW=0
 SYNC_DENY_GARMIN_HEALTH=0
 SYNC_DENY_COROS_HEALTH=0
+SYNC_DENY_INTERVALS_HEALTH=0
 if [[ "$HEALTH_SOURCE" == "openwearables" ]]; then
     HEALTH_OW=1
+fi
+if [[ "$HEALTH_SOURCE" == "openwearables" || "$HEALTH_SOURCE" == "samsung_health" ]]; then
     # « Une seule source santé par jour » IMPOSÉE, pas seulement demandée : avec une santé Open Wearables
     # et des activités Garmin, les quatre outils santé Garmin sont refusés à l'exécuteur
     # (scripts/arc_sync_tools.py : GARMIN_HEALTH_TOOLS). Avec intervals.icu on ne refuse RIEN :
@@ -66,6 +69,12 @@ if [[ "$HEALTH_SOURCE" == "openwearables" ]]; then
     [[ "$SOURCE" != "garmin" ]] || SYNC_DENY_GARMIN_HEALTH=1
     # COROS (#168) : même règle, outils santé COROS (COROS_HEALTH_TOOLS).
     [[ "$SOURCE" != "coros" ]] || SYNC_DENY_COROS_HEALTH=1
+fi
+if [[ "$HEALTH_SOURCE" == "samsung_health" ]]; then
+    # La route Samsung ne lit AUCUNE santé du fournisseur principal, rétro-remplissages compris :
+    # refus élargis (poids, stats du jour, cycle ; wellness intervals.icu) — arc_sync_tools.py
+    # --samsung-health (SAMSUNG_EXTRA_HEALTH_TOOLS).
+    [[ "$SOURCE" != "intervals" ]] || SYNC_DENY_INTERVALS_HEALTH=1
 fi
 
 # Outils des serveurs sportifs, lecture vs écriture : listes de scripts/arc_sync_tools.py, partagées
@@ -76,7 +85,9 @@ fi
 # configurée), SYNC_GARMIN_WRITE_PREFIXES et les écritures nommées de chaque serveur
 # (SYNC_GARMIN/INTERVALS/STRAVA/COROS_WRITE_TOOLS).
 _sync_tools_args=(shell "$SOURCE")
-[[ "$SYNC_DENY_GARMIN_HEALTH" -eq 0 && "$SYNC_DENY_COROS_HEALTH" -eq 0 ]] || _sync_tools_args+=(--deny-health)
+[[ "$SYNC_DENY_GARMIN_HEALTH" -eq 0 && "$SYNC_DENY_COROS_HEALTH" -eq 0 && "$SYNC_DENY_INTERVALS_HEALTH" -eq 0 ]] \
+    || _sync_tools_args+=(--deny-health)
+[[ "$HEALTH_SOURCE" != "samsung_health" ]] || _sync_tools_args+=(--samsung-health)
 _sync_tools_env="$(python3 "$ARC_ENGINE_ROOT/scripts/arc_sync_tools.py" "${_sync_tools_args[@]}")" \
     || die "Listes d'outils illisibles (scripts/arc_sync_tools.py) — synchronisation abandonnée."
 eval "$_sync_tools_env"
@@ -268,7 +279,7 @@ elif [[ "$SOURCE" == "intervals" ]]; then
     # Liste partagée avec les autres exécuteurs : scripts/arc_sync_tools.py.
     CLAUDE_DISALLOWED=""
     # Ancien serveur eddmann : mêmes noms sans préfixe (+ `duplicate_event` au singulier).
-    for _tool in $SYNC_INTERVALS_WRITE_TOOLS; do
+    for _tool in $SYNC_INTERVALS_WRITE_TOOLS $SYNC_HEALTH_DENIED_TOOLS; do
         CLAUDE_DISALLOWED+="mcp__intervals__${_tool},"
     done
     CLAUDE_DISALLOWED+="$PROTECTED_PATHS"
@@ -844,7 +855,7 @@ build_command() {
                 || die "Cursor : .cursor/cli.json ne refuse pas les outils d'écriture $SOURCE_LABEL — relancez ./install.sh (ou l'installation guidée) avant la synchronisation."
             [[ "$COROS_RELAY" -eq 0 ]] || cursor_denies_coros || [[ "$DRY_RUN" -eq 1 ]] \
                 || die "Cursor : .cursor/cli.json ne refuse pas les outils d'écriture COROS — relancez ./install.sh --coros avant la synchronisation."
-            if [[ "$SYNC_DENY_GARMIN_HEALTH" -eq 1 || "$SYNC_DENY_COROS_HEALTH" -eq 1 ]] && ! cursor_denies_health && [[ "$DRY_RUN" -ne 1 ]]; then
+            if [[ "$SYNC_DENY_GARMIN_HEALTH" -eq 1 || "$SYNC_DENY_COROS_HEALTH" -eq 1 || "$SYNC_DENY_INTERVALS_HEALTH" -eq 1 ]] && ! cursor_denies_health && [[ "$DRY_RUN" -ne 1 ]]; then
                 warn "Cursor : .cursor/cli.json ne refuse pas les outils santé $SOURCE_LABEL (santé lue chez Open Wearables) — seule la consigne du skill l'impose ; relancez ./install.sh."
             fi
             CMD=(cursor-agent -p --force --approve-mcps --trust --output-format text "$(skill_prompt)") ;;
@@ -1565,8 +1576,12 @@ main() {
                 # Détecté via la formulation ERREUR de l'agent : la cause réelle peut ne
                 # PAS être un 401 (ex. un problème réseau/DNS mal diagnostiqué par
                 # l'agent) — on relaie sa ligne telle quelle plutôt que d'affirmer « 401 ».
+                local auth_detail="${AUTH_FAILURE_LINE#ERREUR : }"
+                if [[ "$HEALTH_SOURCE" == "samsung_health" ]]; then
+                    auth_detail="Open the local sync log for details."
+                fi
                 notify "🔑 Authentification $SOURCE_LABEL — action requise" 5 "key,warning" \
-                    "Synchronisation interrompue — ${AUTH_FAILURE_LINE#ERREUR : } Voir logs/sync-$(date +%F).log."
+                    "Synchronisation interrompue — $auth_detail Voir logs/sync-$(date +%F).log."
             fi
         elif claude_plan_limit_hit "$output"$'\n'"$(tail -n 20 "$LOG_FILE" 2>/dev/null)"; then
             # Abonnement Claude à sa limite (« You've hit your weekly limit · resets … ») : pas une
@@ -1574,8 +1589,12 @@ main() {
             local limit_marker
             limit_marker="$LOG_DIR/.sync-plan-limit-notified-$(date +%F)"
             if [[ ! -e "$limit_marker" ]]; then
+                local limit_detail="Open the local sync log for details."
+                if [[ "$HEALTH_SOURCE" != "samsung_health" ]]; then
+                    limit_detail="$( { printf '%s\n' "$output"; tail -n 20 "$LOG_FILE"; } 2>/dev/null | grep -m1 -iE 'hit your .*limit' | cut -c1-160)"
+                fi
                 notify "⏳ Sync $SOURCE_LABEL — limite de l'abonnement Claude atteinte" 4 "hourglass,warning" \
-                    "$( { printf '%s\n' "$output"; tail -n 20 "$LOG_FILE"; } 2>/dev/null | grep -m1 -iE 'hit your .*limit' | cut -c1-160) — le passage suivant réessaie. Pour ne plus dépendre du forfait : python3 scripts/arc_llm.py sync anthropic (clé API facturée au jeton, voir docs/choisir-son-ia.md)."
+                    "$limit_detail — le passage suivant réessaie. Pour ne plus dépendre du forfait : python3 scripts/arc_llm.py sync anthropic (clé API facturée au jeton, voir docs/choisir-son-ia.md)."
                 : > "$limit_marker"
             fi
         else
@@ -1653,8 +1672,13 @@ main() {
         [[ "$priority" -ge 4 ]] || priority=4
         tags="$tags,warning"
     fi
-    notify "$title" "$priority" "$tags" "$resume"
-    telegram_summary "$title" "$priority" "$resume"
+    local notification="$resume"
+    if [[ "$HEALTH_SOURCE" == "samsung_health" ]]; then
+        # Agent text and the raw-output fallback can carry sleep values or source IDs.
+        notification="Daily sync finished. Open the local workspace for details."
+    fi
+    notify "$title" "$priority" "$tags" "$notification"
+    telegram_summary "$title" "$priority" "$notification"
     check_update_notice
 }
 

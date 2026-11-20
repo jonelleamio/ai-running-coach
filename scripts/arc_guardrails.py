@@ -2192,7 +2192,7 @@ def build_injury_risk_context(conn, config: Dict[str, dict], gconf: dict,
     baseline_ratios = _paired_rpe_hr_ratios(conn, baseline_start, baseline_end)
 
     # --- Dette de sommeil (#37, réutilise le calcul déjà exposé par arc_index) ---
-    sleep_debt = I.sleep_debt_today(conn, {"morning_check": morning_check}, today)
+    sleep_debt = I.sleep_debt_today(conn, settings, today)
 
     # --- Verdict rouge récent (même fenêtre que R5) ---
     health_by_date = _health_verdicts(conn, today - timedelta(days=RED_VERDICT_RECENT_WINDOW_DAYS - 1), today)
@@ -2211,6 +2211,8 @@ def build_injury_risk_context(conn, config: Dict[str, dict], gconf: dict,
         "recent_rpe_hr_ratios": recent_ratios,
         "baseline_rpe_hr_ratios": baseline_ratios,
         "sleep_debt_7d_s": sleep_debt.get("sleep_debt_7d_s"),
+        **({"sleep_debt_unavailable": sleep_debt["reason"]}
+           if morning_check == "full" and settings["health_source"] == "samsung_health" else {}),
         "health_by_date": health_by_date,
     }
 
@@ -2297,6 +2299,8 @@ def _eval_sleep_debt_factor(context: dict, gconf: dict) -> dict:
         return _factor_skip("sleep_debt", "health_check_disabled",
                              'dette de sommeil calculée seulement en '
                              '[health].morning_check = "full".')
+    if context.get("sleep_debt_unavailable"):
+        return _factor_skip("sleep_debt", "source_unavailable", context["sleep_debt_unavailable"])
     debt_s = context.get("sleep_debt_7d_s")
     if debt_s is None:
         return _factor_skip("sleep_debt", "insufficient_history",

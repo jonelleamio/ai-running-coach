@@ -176,6 +176,8 @@ cycle_tracking = "off"
 #                     ./install.sh --health-source openwearables --ow-url … --ow-provider … (docs/open-wearables.md).
 # Valeur invalide = "primary" + avertissement. Indépendant de `cycle_tracking`. HRV et FC de repos ne
 # sont jamais comparées d'une source à l'autre (lignes de base par source).
+# "samsung_health": local Samsung Health sleep snapshots for the morning check.
+# See docs/samsung-health.md for the opt-in and local connector configuration.
 source = "primary"
 
 [health.openwearables]

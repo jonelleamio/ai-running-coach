@@ -9,6 +9,7 @@ appartient une ligne `health_day`. Stdlib seule, AUCUN appel réseau.
   (comportement historique, inchangé) ;
 - `"openwearables"` : instance Open Wearables auto-hébergée, opt-in, lecture seule
   (`[health.openwearables].provider` nomme l'UN fabricant lu). Jamais pour des données Garmin.
+- `"samsung_health"`: opt-in local Samsung Health sleep snapshots, read-only.
 
 Une valeur invalide vaut `"primary"` avec un avertissement sur stderr, jamais une exception
 (la fonction est appelée par chaque commande de l'index). Indépendant de `[health].cycle_tracking`.
@@ -21,10 +22,10 @@ comparaison est le couple (source, `health_provider`) : deux fabricants ne se m�
 import sys
 from typing import Dict, Optional, Tuple
 
-SOURCES = ("primary", "openwearables")
+SOURCES = ("primary", "openwearables", "samsung_health")
 DEFAULT_SOURCE = "primary"
 # Valeurs de `health.health_source` dans le bloc `arc` (contrat) : d'où viennent HRV, FC de repos, sommeil.
-FILE_SOURCES = ("garmin", "intervals", "openwearables", "coros")
+FILE_SOURCES = ("garmin", "intervals", "openwearables", "coros", "samsung_health")
 DATA_SOURCES = ("garmin", "intervals", "strava", "coros")
 DEFAULT_DATA_SOURCE = "garmin"
 # Fournisseurs santé acceptés derrière Open Wearables (UN seul). `garmin` (donnée directe, décision de
@@ -48,8 +49,8 @@ ASSUMPTIONS = {
     "measurement_rows": "Seule une ligne portant une mesure (HRV, FC de repos, sommeil ou readiness) définit une "
                         "source : un fichier santé sans mesure (douleur seule via /log ou Telegram) n'a pas de clé "
                         "de source et ne déclenche jamais un « changement de source ».",
-    "sleep_debt_pooled": "La dette de sommeil (`sleep_total_s`) reste calculée sur toutes les sources confondues : "
-                         "elle n'est pas séparée par source (approximation du projet).",
+    "sleep_debt_pooled": "Sleep debt pools supported sources. It excludes Samsung Health snapshots "
+                         "and is unavailable when Samsung Health is the configured source.",
     "hrv_methods": "`hrv_overnight_ms` est un RMSSD nocturne quelle que soit la source ; la HRV en SDNN (Apple "
                    "Health) va dans `hrv_sdnn_ms`, jamais dans `hrv_overnight_ms`, et n'entre dans aucune ligne de base.",
     "native_scores": "Un score natif d'un fabricant (`provider_scores`) garde son nom, son échelle et son fabricant : "
@@ -99,8 +100,8 @@ def effective_health_source(config: Dict[str, dict], warn: bool = True) -> Tuple
                   "(santé lue depuis [data].source).")
         return DEFAULT_SOURCE, ""
     source = raw.strip().lower()
-    if source == DEFAULT_SOURCE:
-        return DEFAULT_SOURCE, ""
+    if source != "openwearables":
+        return source, ""
     ow = openwearables_section(config)
     provider_raw = ow.get("provider")
     provider = provider_raw.strip().lower() if isinstance(provider_raw, str) else ""
@@ -179,4 +180,5 @@ def label(key: str) -> str:
     if source == "openwearables":
         return "Open Wearables" + (f" ({provider})" if provider else "")
     # Strava n'a aucune donnée de santé : jamais « Strava » comme source santé.
-    return {"garmin": "Garmin", "intervals": "intervals.icu", "coros": "COROS", "strava": "source principale"}.get(source, source)
+    return {"garmin": "Garmin", "intervals": "intervals.icu", "coros": "COROS",
+            "samsung_health": "Samsung Health", "strava": "source principale"}.get(source, source)

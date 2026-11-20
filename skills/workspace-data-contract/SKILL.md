@@ -626,7 +626,8 @@ mm ÷ 1000), pourcentages inchangés. Toutes optionnelles :
 | `weight_kg` | nombre | poids du jour : pesée Garmin (`get_daily_weigh_ins`, #222) ou valeur déclarée par l'athlète — voir « Poids du jour » ci-dessous |
 | `weight_origin` | `garmin` `chat` | provenance de `weight_kg` (#222) ; absente = fichier d'avant #222, lu comme déclaré |
 | `weight_garmin_kg` | 30-200 | pesée Garmin ÉCARTÉE au profit de la valeur déclarée, écart > 1 kg (#222) — signalé une seule fois |
-| `health_source` | `garmin` `intervals` `openwearables` `coros` | d'où viennent HRV, FC de repos et sommeil de CE fichier (#218) — une seule source santé par fichier. **Absent = fichier antérieur**, réputé venir de `[data].source` (hypothèse du projet, `arc_health_source.ASSUMPTIONS`) |
+| `health_source` | `garmin` `intervals` `openwearables` `coros` `samsung_health` | d'où viennent HRV, FC de repos et sommeil de CE fichier (#218) — une seule source santé par fichier. **Absent = fichier antérieur**, réputé venir de `[data].source` (hypothèse du projet, `arc_health_source.ASSUMPTIONS`) |
+| `samsung_sleep` | object | Required for `samsung_health`. Keep the helper's `schema_version`, `provider`, `source_record_id`, nullable `source_app_id`, `source_updated_at` and `zone_offset_seconds`, and `last_successful_import_at`. See `skills/samsung-health/SKILL.md`. |
 | `health_provider` | texte | fabricant amont quand `health_source = "openwearables"` (`oura`, `whoop`, `polar`…) ; refusé sinon |
 | `health_device` | texte | modèle d'appareil tel que rapporté par la source |
 | `hrv_sdnn_ms` | nombre > 0 | HRV en **SDNN** (Apple Health). Jamais dans `hrv_overnight_ms`, qui reste du RMSSD quelle que soit la source |

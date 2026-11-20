@@ -1238,6 +1238,9 @@ def expected_keys(kind: str, data: dict, conf: dict) -> List[str]:
         return keys
     if kind == "health":
         mode = data.get("morning_check") or conf["morning_check"]
+        if data.get("health_source") == "samsung_health" or (
+                not data.get("health_source") and conf.get("health_source") == "samsung_health"):
+            return ["sleep_total_s", "verdict"] if mode == "full" else []
         if data.get("health_source") in ("openwearables", "coros"):
             # #218 : le score natif d'un autre fabricant va dans `provider_scores`, jamais dans
             # `readiness_score` (valeur Garmin) — son absence n'est donc pas une dette. Idem
@@ -1460,7 +1463,7 @@ def store(conn, rel: str, kind: str, data: dict, arc_version: int) -> None:
         # accessible via `data_json` (voir `arc_guardrails.build_injury_risk_context`).
         cols = [k for k in C.SCHEMA["health"]["optional"]
                 if k not in ("readiness_factors", "missing_reason", "pain", "provider_scores", "health_device",
-                             "session_advice")]
+                             "session_advice", "samsung_sleep")]
         _insert(conn, "health_day", {
             "source_path": rel, "arc_version": arc_version, "date": g("date"),
             "morning_check": g("morning_check"), **{k: g(k) for k in cols},
@@ -4144,9 +4147,12 @@ def hrv_baseline_today(conn, conf: dict, today: date) -> dict:
     # mesure (pour `openwearables`, même fabricant) — jamais deux capteurs/méthodes dans une même référence.
     # Règle partagée avec /api/health (`arc_health_source.current_key`).
     default_source = conf.get("data_source") or HS.DEFAULT_DATA_SOURCE
-    key = HS.current_key(rows, today.isoformat(), default_source) or HS.source_key(
-        conf.get("health_source") if conf.get("health_source") == "openwearables" else None,
-        conf.get("health_provider"), default_source)
+    source = conf.get("health_source")
+    if source == "samsung_health":
+        key = source
+    else:
+        key = HS.current_key(rows, today.isoformat(), default_source) or HS.source_key(
+            source if source == "openwearables" else None, conf.get("health_provider"), default_source)
     hrv_by_date = {r["date"]: r["hrv_overnight_ms"] for r in rows
                    if r["hrv_overnight_ms"] is not None and HS.row_key(r, default_source) == key}
     point = M.hrv_baseline_series(hrv_by_date, today, today)[0]
@@ -4179,8 +4185,12 @@ def sleep_debt_today(conn, conf: dict, today: date) -> dict:
         return {"sleep_debt_7d_s": None, "nights_counted": None, "morning_check": mode,
                 "reason": "dette de sommeil calculée seulement en "
                           '[health].morning_check = "full"'}
+    if conf.get("health_source") == "samsung_health":
+        return {"sleep_debt_7d_s": None, "nights_counted": None, "morning_check": mode,
+                "reason": "Samsung Health snapshots do not establish sleep debt."}
     rows = conn.execute(
         "SELECT date, sleep_total_s FROM health_day WHERE sleep_total_s IS NOT NULL"
+        " AND COALESCE(health_source, '') <> 'samsung_health'"
     ).fetchall()
     sleep_by_date = {row[0]: row[1] for row in rows}
     athlete = conn.execute("SELECT sleep_need_s FROM athlete LIMIT 1").fetchone()

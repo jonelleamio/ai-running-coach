@@ -110,6 +110,12 @@ exists: never fetch a substitute.
 
 ## Minimal Extraction Pattern
 
+For `[health].source = "samsung_health"`, the local Samsung Health morning check in
+`skills/samsung-health/SKILL.md` supplies the sleep and provenance rules. A persisted Samsung Health
+duration with its provenance serves as the sync marker. Preserve any measurements already
+persisted for that day under another source. If the helper provides no duration, leave any file
+for that date intact and retry in a later run. Apply the generic activity rules as usual.
+
 For each day, extract only what the file's ```arc block needs (schema: the
 `workspace-data-contract` skill — SI units, an unmeasured value is omitted, never 0):
 
