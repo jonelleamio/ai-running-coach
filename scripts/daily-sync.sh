@@ -96,15 +96,17 @@ unset _sync_tools_args _sync_tools_env
 # cron/launchd démarrent avec un PATH minimal : ajoute les emplacements usuels
 # de claude, codex, uv et garmin-mcp.
 MAC_APP_SUPPORT="$HOME/Library/Application Support/AI Running Coach"
-_tool_dirs="$HOME/.local/bin:$HOME/.opencode/bin:$HOME/.claude/bin:$MAC_APP_SUPPORT/node-runtime/bin:$MAC_APP_SUPPORT/npm-tools/bin:$HOME/.cargo/bin:/opt/homebrew/bin:/usr/local/bin"
-# Production : ces dossiers passent AVANT le PATH. ARC_PATH_APPEND=1 (tests : les stubs doivent l'emporter
-# sur le vrai claude / uv de la machine, p. ex. /opt/homebrew/bin) les place APRÈS.
+_home_dirs="$HOME/.local/bin:$HOME/.opencode/bin:$HOME/.claude/bin:$MAC_APP_SUPPORT/node-runtime/bin:$MAC_APP_SUPPORT/npm-tools/bin:$HOME/.cargo/bin"
+_system_dirs="/opt/homebrew/bin:/usr/local/bin"
+# Production : tous ces dossiers passent AVANT le PATH. ARC_PATH_APPEND=1 (tests, HOME jetable) : les
+# dossiers du HOME restent devant (un faux exécutable y prime), mais les dossiers système passent APRÈS
+# le PATH, pour que les stubs l'emportent sur le vrai claude / uv de la machine (/opt/homebrew/bin).
 if [[ "${ARC_PATH_APPEND:-0}" == "1" ]]; then
-    export PATH="$PATH:$_tool_dirs"
+    export PATH="$_home_dirs:$PATH:$_system_dirs"
 else
-    export PATH="$_tool_dirs:$PATH"
+    export PATH="$_home_dirs:$_system_dirs:$PATH"
 fi
-unset _tool_dirs
+unset _home_dirs _system_dirs
 
 RUNNER="${RUNNER:-$(toml_get sync runner claude)}"
 LOOKBACK="$(toml_get sync lookback_days 2)"

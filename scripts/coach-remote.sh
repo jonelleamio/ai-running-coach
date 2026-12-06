@@ -39,7 +39,15 @@ while [[ $# -gt 0 ]]; do
 done
 [[ -n "$ACTION" ]] || { sed -n '3,21p' "$0" | sed 's/^# \{0,1\}//'; exit 1; }
 
-export PATH="$HOME/.local/bin:$HOME/.claude/bin:$HOME/.cargo/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
+_tool_dirs="$HOME/.local/bin:$HOME/.claude/bin:$HOME/.cargo/bin:/opt/homebrew/bin:/usr/local/bin"
+# Production : ces dossiers passent AVANT le PATH. ARC_PATH_APPEND=1 (tests : les stubs doivent l'emporter
+# sur le vrai claude de la machine) les place APRÈS.
+if [[ "${ARC_PATH_APPEND:-0}" == "1" ]]; then
+    export PATH="$PATH:$_tool_dirs"
+else
+    export PATH="$_tool_dirs:$PATH"
+fi
+unset _tool_dirs
 
 SERVICE_NAME="ai-running-coach-remote"
 SYSTEMD_UNIT="$HOME/.config/systemd/user/$SERVICE_NAME.service"
