@@ -96,7 +96,15 @@ unset _sync_tools_args _sync_tools_env
 # cron/launchd démarrent avec un PATH minimal : ajoute les emplacements usuels
 # de claude, codex, uv et garmin-mcp.
 MAC_APP_SUPPORT="$HOME/Library/Application Support/AI Running Coach"
-export PATH="$HOME/.local/bin:$HOME/.opencode/bin:$HOME/.claude/bin:$MAC_APP_SUPPORT/node-runtime/bin:$MAC_APP_SUPPORT/npm-tools/bin:$HOME/.cargo/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
+_tool_dirs="$HOME/.local/bin:$HOME/.opencode/bin:$HOME/.claude/bin:$MAC_APP_SUPPORT/node-runtime/bin:$MAC_APP_SUPPORT/npm-tools/bin:$HOME/.cargo/bin:/opt/homebrew/bin:/usr/local/bin"
+# Production : ces dossiers passent AVANT le PATH. ARC_PATH_APPEND=1 (tests : les stubs doivent l'emporter
+# sur le vrai claude / uv de la machine, p. ex. /opt/homebrew/bin) les place APRÈS.
+if [[ "${ARC_PATH_APPEND:-0}" == "1" ]]; then
+    export PATH="$PATH:$_tool_dirs"
+else
+    export PATH="$_tool_dirs:$PATH"
+fi
+unset _tool_dirs
 
 RUNNER="${RUNNER:-$(toml_get sync runner claude)}"
 LOOKBACK="$(toml_get sync lookback_days 2)"
@@ -1672,13 +1680,12 @@ main() {
         [[ "$priority" -ge 4 ]] || priority=4
         tags="$tags,warning"
     fi
-    local notification="$resume"
     if [[ "$HEALTH_SOURCE" == "samsung_health" ]]; then
         # Agent text and the raw-output fallback can carry sleep values or source IDs.
-        notification="Daily sync finished. Open the local workspace for details."
+        resume="Daily sync finished. Open the local workspace for details."
     fi
-    notify "$title" "$priority" "$tags" "$notification"
-    telegram_summary "$title" "$priority" "$notification"
+    notify "$title" "$priority" "$tags" "$resume"
+    telegram_summary "$title" "$priority" "$resume"
     check_update_notice
 }
 

@@ -17,7 +17,9 @@ REPO = Path(__file__).resolve().parent.parent.parent
 # Fichiers qui parlent d'Open Wearables sans devoir porter la garde : le diagnostic (contrôle propre à
 # l'installation, ℹ️ « non utilisé » à `primary`) et le contrat de données (schéma des clés, pas une consigne
 # de comportement).
-EXEMPT = {"skills/coach-doctor/SKILL.md", "skills/workspace-data-contract/SKILL.md"}
+EXEMPT = {"skills/coach-doctor/SKILL.md", "skills/workspace-data-contract/SKILL.md",
+          # Skill propre à la source samsung_health : il commence par résoudre [health].source.
+          "skills/samsung-health/SKILL.md"}
 MENTION = re.compile(r"arc_openwearables|Open ?Wearables", re.IGNORECASE)
 GUARD = re.compile(r"(?i)(never mention|aucune mention|ne jamais mention|never raise|ignore this paragraph)")
 GARMIN_ONLY = ("body_battery", "stress_avg", "sleep_score", "readiness_score")

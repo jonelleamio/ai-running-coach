@@ -83,6 +83,7 @@ nav:
       - Configuration Strava: strava-setup.md
       - Montres COROS: coros.md
       - Open Wearables (audit): open-wearables.md
+      - Samsung Health (sommeil): samsung-health.md
       - IDE supportés: ides.md
       - Votre workspace privé: workspace.md
       - Recherche dans l'historique: search.md
@@ -135,6 +136,7 @@ nav:
       - Backfill du contrat: skills/arc-backfill.md
       - Diagnostic d'installation: skills/coach-doctor.md
       - Mettre à jour (/update-coach): skills/update-coach.md
+      - Samsung Health: skills/samsung-health.md
       - Saisie libre (/log): skills/log.md
       - Inspection des chaussures: skills/gear-inspection.md
       - Faire inspecter une paire (/inspection): skills/inspection.md
