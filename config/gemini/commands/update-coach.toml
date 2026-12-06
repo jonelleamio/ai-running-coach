@@ -37,10 +37,10 @@ Ne modifie rien. Relayer selon le code de sortie :
 
 | Code | Sens | Quoi dire |
 |---|---|---|
-| 0 | « Déjà à jour », ou mise à jour possible (version installée → nouvelle version, commande `install.sh …` qui sera relancée, et une ligne « Conteneur Docker » par conteneur qui sera reconstruit) | Montrer ces lignes telles quelles |
+| 0 | « Déjà à jour », ou mise à jour possible (version installée → nouvelle version, commande `install.sh …` qui sera relancée, une ligne « Commits locaux » s'ils seront rejoués sur la release, et une ligne « Conteneur Docker » par conteneur qui sera reconstruit) | Montrer ces lignes telles quelles ; « Commits locaux » : dire en une ligne qu'ils sont gardés, rejoués sur la release, avec une branche de sauvegarde |
 | 3 | Moteur sans git | Application macOS : la mise à jour passe par l'application. Image Docker : `git pull` dans le dépôt source puis `scripts/update-docker.sh`. Rien d'autre à faire ici |
 | 4 | Options de la dernière installation inconnues | Installation antérieure à leur mémorisation : aider l'athlète à les retrouver (`docs/update.md`, « Retrouver ses options d'installation »), puis lui faire relancer **lui-même** `install.sh <options>` une fois — elles seront mémorisées pour la prochaine fois |
-| 5 | Moteur hors de `main`, modifications locales ou commits locaux | Ne rien forcer : citer le message et renvoyer vers `docs/update.md`. Un développeur gère ses branches lui-même |
+| 5 | Moteur hors de `main`, modifications non commitées, ou commits locaux **en conflit** avec la release (fichiers listés, rien n'a changé) | Ne rien forcer : citer le message et renvoyer vers `docs/update.md`. Un développeur gère ses branches lui-même |
 | 1 | Erreur (réseau, git) | Citer le message tel quel |
 
 ## 3. Confirmation, puis mise à jour

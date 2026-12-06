@@ -58,6 +58,11 @@ esac
 """
 
 
+# Identité git du rebase (HOME jetable : aucune configuration utilisateur).
+IDENT = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t",
+         "GIT_COMMITTER_EMAIL": "t@t"}
+
+
 def git(cwd: Path, *args: str) -> str:
     return subprocess.run(
         ["git", "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false",
@@ -174,6 +179,57 @@ class UpdateCoach(unittest.TestCase):
         proc = self.run_update("--yes")
         self.assertEqual(proc.returncode, 5)
         self.assertEqual((self.engine / "VERSION").read_text(encoding="utf-8"), "bricolé\n")
+
+    def local_commit(self, rel: str, content: str, msg: str = "personnalisation locale") -> str:
+        (self.engine / rel).write_text(content, encoding="utf-8")
+        git(self.engine, "add", rel)
+        git(self.engine, "commit", "-q", "-m", msg)
+        return self.head()
+
+    def test_local_commits_are_replayed_on_the_release_with_a_backup(self):
+        before = self.local_commit("PERSO", "ma modif\n")
+        check = self.run_update("--check", **IDENT)
+        self.assertEqual(check.returncode, 0, check.stdout + check.stderr)
+        self.assertIn("Commits locaux    : 1", check.stdout)
+        self.assertEqual(self.head(), before)
+        proc = self.run_update("--yes", **IDENT)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        release = git(self.upstream, "rev-parse", "v1.1.0^{commit}")
+        self.assertEqual(git(self.engine, "rev-parse", "HEAD~1"), release)
+        self.assertEqual((self.engine / "PERSO").read_text(encoding="utf-8"), "ma modif\n")
+        self.assertEqual((self.engine / "VERSION").read_text(encoding="utf-8"), "1.1.0\n")
+        backups = git(self.engine, "branch", "--list", "backup/pre-update-*", "--format=%(objectname)")
+        self.assertEqual(backups, before)
+        self.assertTrue((self.home / "install-called").exists())
+        self.assertIn("Déjà à jour", self.run_update("--yes", **IDENT).stdout)
+
+    def test_conflicting_local_commits_leave_main_untouched(self):
+        before = self.local_commit("VERSION", "1.0.0-perso\n")
+        for mode in ("--check", "--yes"):
+            proc = self.run_update(mode, **IDENT)
+            self.assertEqual(proc.returncode, 5, proc.stdout + proc.stderr)
+            self.assertIn("VERSION", proc.stderr)
+            self.assertEqual(self.head(), before)
+        self.assertEqual(git(self.engine, "status", "--porcelain", "--untracked-files=no"), "")
+        self.assertFalse((self.home / "install-called").exists())
+
+    def test_rebase_failure_without_prediction_is_rolled_back(self):
+        # Git sans merge-tree --write-tree (< 2.38) : seul le rebase découvre le conflit.
+        before = self.local_commit("VERSION", "1.0.0-perso\n")
+        fake_bin = self.tmp / "oldgit"
+        fake_bin.mkdir()
+        real_git = shutil.which("git")
+        (fake_bin / "git").write_text(
+            "#!/usr/bin/env bash\n"
+            "for a in \"$@\"; do [[ \"$a\" == merge-tree ]] && exit 129; done\n"
+            f"exec {real_git} \"$@\"\n", encoding="utf-8")
+        (fake_bin / "git").chmod(0o755)
+        proc = self.run_update("--yes", PATH=f"{fake_bin}:{os.environ['PATH']}", **IDENT)
+        self.assertEqual(proc.returncode, 5, proc.stdout + proc.stderr)
+        self.assertIn("rebase annulé", proc.stderr)
+        self.assertEqual(self.head(), before)
+        self.assertFalse((self.engine / ".git/rebase-merge").exists())
+        self.assertEqual(git(self.engine, "status", "--porcelain", "--untracked-files=no"), "")
 
     def test_feature_branch_is_left_alone(self):
         git(self.engine, "switch", "-q", "-c", "ma-branche")

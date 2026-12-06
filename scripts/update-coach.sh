@@ -8,7 +8,9 @@
 #
 # Étapes : git fetch → avance rapide de main jusqu'à la DERNIÈRE RELEASE publiée (tag vX.Y.Z
 # fusionné dans main, jamais la tête de main ni une pré-version ; git merge --ff-only, jamais
-# de fusion ni de force) → ./install.sh avec les options MÉMORISÉES de la dernière installation
+# de fusion ni de force). Commits LOCAUX sur main (moteur personnalisé) : ils sont rejoués sur la
+# release (git rebase), après une sauvegarde backup/pre-update-<date> ; au moindre conflit le rebase
+# est annulé, main revient exactement où elle était (code 5) → ./install.sh avec les options MÉMORISÉES de la dernière installation
 # (~/.config/ai-running-coach/install-args, écrit par install.sh) → coach_doctor.py
 # → scripts/update-docker.sh : reconstruction des conteneurs Docker construits depuis ce moteur,
 # s'il y en a (services compose EN COURS dont build.context est le moteur ou un de ses dossiers :
@@ -24,7 +26,8 @@
 #   1  erreur (réseau, install.sh, confirmation refusée…)
 #   3  moteur sans git (application macOS, image Docker) : autre chemin de mise à jour
 #   4  options d'installation non mémorisées (installation antérieure à cette fonction)
-#   5  moteur hors de main, ou modifications locales : mise à jour manuelle
+#   5  moteur hors de main, modifications non commitées, ou commits locaux en conflit avec la
+#      release (rebase annulé, rien n'a changé) : mise à jour manuelle
 # =============================================================================
 set -euo pipefail
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib/config.sh"
@@ -113,14 +116,27 @@ if git -C "$ENGINE" merge-base --is-ancestor "$target_commit" HEAD; then
     fi
     exit 0
 fi
+# Commits locaux absents de la release (moteur personnalisé) : rejoués sur la release par rebase
+# plutôt que refusés. --check prévoit les conflits sans rien toucher (git merge-tree, git ≥ 2.38).
+local_commits=0
 if ! git -C "$ENGINE" merge-base --is-ancestor HEAD "$target_commit"; then
-    err "main contient des commits absents de la release $target : avance rapide impossible, mise à jour manuelle."
-    exit 5
+    local_commits="$(git -C "$ENGINE" rev-list --count "$target_commit..HEAD")"
+    if conflicts="$(git -C "$ENGINE" merge-tree --write-tree --name-only "$target_commit" HEAD 2>/dev/null)"; then
+        :
+    elif [[ $? -eq 1 ]]; then
+        err "main contient $local_commits commit(s) local(aux) en conflit avec la release $target :"
+        printf '%s\n' "$conflicts" | tail -n +2 | sed '/^$/,$d' | sed 's/^/    /' >&2
+        err "  Rien n'a été modifié. Résolvez à la main : git -C \"$ENGINE\" rebase $target (docs/update.md)."
+        exit 5
+    fi
 fi
 behind="$(git -C "$ENGINE" rev-list --count "HEAD..$target_commit")"
 
 printf '%s\n' "Version installée : $current"
 printf '%s\n' "Nouvelle version  : $target ($behind commit(s))"
+if [[ "$local_commits" -gt 0 ]]; then
+    printf '%s\n' "Commits locaux    : $local_commits, rejoués sur $target (sauvegarde backup/pre-update-…)"
+fi
 printf '%s' "Réinstallation    : ./install.sh"
 printf ' %q' ${INSTALL_ARGS[@]+"${INSTALL_ARGS[@]}"}
 printf '\n'
@@ -133,8 +149,21 @@ if [[ "$MODE" == "ask" ]]; then
     [[ "$answer" =~ ^[oOyY] ]] || die "Mise à jour annulée."
 fi
 
-log "Avance rapide de main jusqu'à ${target}…"
-git -C "$ENGINE" merge --ff-only --quiet "$target_commit" || die "git merge --ff-only a échoué."
+if [[ "$local_commits" -gt 0 ]]; then
+    backup="backup/pre-update-$(date +%Y%m%d-%H%M%S)"
+    git -C "$ENGINE" branch "$backup" HEAD || die "Sauvegarde $backup impossible : rien n'a été modifié."
+    log "Commits locaux rejoués sur ${target} (sauvegarde : $backup)…"
+    if ! git -C "$ENGINE" rebase --quiet "$target_commit" >/dev/null 2>&1; then
+        git -C "$ENGINE" rebase --abort >/dev/null 2>&1 || true
+        git -C "$ENGINE" reset --quiet --hard "$backup"
+        err "Conflit en rejouant les commits locaux sur $target : rebase annulé, main est inchangée."
+        err "  Résolvez à la main : git -C \"$ENGINE\" rebase $target (docs/update.md)."
+        exit 5
+    fi
+else
+    log "Avance rapide de main jusqu'à ${target}…"
+    git -C "$ENGINE" merge --ff-only --quiet "$target_commit" || die "git merge --ff-only a échoué."
+fi
 log "Réinstallation avec les mêmes options…"
 if [[ -t 0 ]]; then
     (cd "$ENGINE" && ./install.sh ${INSTALL_ARGS[@]+"${INSTALL_ARGS[@]}"}) || install_failed=1

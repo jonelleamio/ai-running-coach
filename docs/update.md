@@ -18,8 +18,16 @@ scripts/update-coach.sh      # ou /update-coach dans votre assistant
 
 Il fait exactement les trois étapes ci-dessous, avec les options de votre dernière
 installation (mémorisées par `install.sh` dans `~/.config/ai-running-coach/install-args`),
-et refuse plutôt que de forcer : moteur hors de `main`, modifications locales, options
-inconnues (installation antérieure à leur mémorisation). Une nouvelle release est
+et refuse plutôt que de forcer : moteur hors de `main`, modifications non commitées, options
+inconnues (installation antérieure à leur mémorisation).
+
+**Moteur personnalisé (commits locaux sur `main`).** Vos commits sont gardés : ils sont
+rejoués sur la nouvelle release (`git rebase`), après une sauvegarde dans une branche
+`backup/pre-update-<date>`. `--check` prévoit les conflits sans rien toucher. Au moindre
+conflit, le rebase est annulé et `main` reste exactement où elle était (code 5, fichiers
+en conflit listés) : résolvez alors à la main avec `git rebase vX.Y.Z`, puis relancez
+`/update-coach`, qui dira « Déjà à jour » et ne réinstallera pas : lancez
+`./install.sh <mêmes options>` vous-même. Une nouvelle release est
 signalée par le tableau de bord, au démarrage de Claude Code et par la notification du
 daily-sync — voir [Mettre à jour (/update-coach)](skills/update-coach.md).
 
