@@ -40,6 +40,7 @@ ARC_VERSION = 1
 SPORTS = (
     "running", "trail", "strength", "indoor_cycling", "home_trainer", "hiking",
     "elliptical", "rest", "cycling", "swimming", "rowing", "walking",
+    "badminton",
 )
 MORNING_CHECK = ("full", "minimal", "off")
 HRV_STATUS = ("balanced", "unbalanced", "low", "poor", "no_status")

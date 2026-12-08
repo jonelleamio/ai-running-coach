@@ -54,7 +54,7 @@ EXPOSURE_CREDIT_WINDOW_DAYS = 28
 # de renforcement compterait comme « séance sans altitude » (donnée manquante) alors qu'elle n'a
 # simplement pas d'altitude à mesurer (revue #185).
 EXPOSURE_EXCLUDED_SPORTS = ("strength", "indoor_cycling", "home_trainer", "elliptical", "rest",
-                            "swimming", "rowing")
+                            "swimming", "rowing", "badminton")
 
 ASSUMPTIONS: Dict[str, str] = {
     "race_penalty": (

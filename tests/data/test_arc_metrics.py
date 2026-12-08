@@ -193,6 +193,13 @@ class TestLoad(unittest.TestCase):
         self.assertEqual(source, "estimated")
 
 
+class TestBadmintonLoad(unittest.TestCase):
+    def test_badminton_without_watch_counts_from_rpe(self):
+        load, source = M.session_load({"sport": "badminton", "duration_s": 2700, "rpe": 5}, {})
+        self.assertEqual(source, "srpe")
+        self.assertAlmostEqual(load, 45 * 5 * M.RPE_TO_TRIMP)
+
+
 class TestSportProfiles(unittest.TestCase):
     def test_trail_equivalence_matches_sport_profile(self):
         """La constante D+ du code doit rester celle de `config/sports/trail.md`."""
@@ -906,9 +913,9 @@ class TestHeatAcclimation(unittest.TestCase):
         activities = [
             self.act(0, sport="strength"), self.act(1, sport="indoor_cycling"),
             self.act(2, sport="home_trainer"), self.act(3, sport="elliptical"),
-            self.act(4, sport="rest", duration_s=0),
+            self.act(4, sport="rest", duration_s=0), self.act(5, sport="badminton"),
         ]
-        weather = [self.wx(k, 32) for k in range(5)]
+        weather = [self.wx(k, 32) for k in range(6)]
         result = M.heat_acclimation(activities, weather, self.END)
         self.assertEqual(result["hot_sessions"], 0)
         self.assertEqual(result["sessions_considered"], 0)

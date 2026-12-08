@@ -70,10 +70,10 @@ _BASE_URL_RE = re.compile(r"^https://[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?(?
 SPORT_LABEL = {
     "fr": {"running": "Course", "trail": "Trail", "strength": "Renforcement", "indoor_cycling": "Vélo d'intérieur",
            "home_trainer": "Home trainer", "hiking": "Randonnée", "elliptical": "Elliptique", "rest": "Repos",
-           "cycling": "Vélo", "swimming": "Natation", "rowing": "Rameur", "walking": "Marche"},
+           "cycling": "Vélo", "swimming": "Natation", "rowing": "Rameur", "walking": "Marche", "badminton": "Badminton"},
     "en": {"running": "Run", "trail": "Trail run", "strength": "Strength", "indoor_cycling": "Indoor cycling",
            "home_trainer": "Home trainer", "hiking": "Hike", "elliptical": "Elliptical", "rest": "Rest",
-           "cycling": "Ride", "swimming": "Swim", "rowing": "Row", "walking": "Walk"},
+           "cycling": "Ride", "swimming": "Swim", "rowing": "Row", "walking": "Walk", "badminton": "Badminton"},
 }
 INTENSITY_LABEL = {
     "fr": {"rest": "repos", "recovery": "récupération", "endurance": "endurance", "tempo": "tempo",

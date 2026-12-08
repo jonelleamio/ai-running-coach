@@ -96,7 +96,7 @@ SLEEP_DEBT_ALERT_S = 10 * 3600    # 10 h cumulées sur 7 j : nettement, allègem
 # Sports SANS variante indoor déclarée dans le contrat (running, trail, hiking, walking,
 # cycling, swimming, rowing) sont traités comme outdoor par défaut — voir
 # ASSUMPTIONS["heat_acclimation"] pour la justification et ses limites.
-INDOOR_SPORTS = ("strength", "indoor_cycling", "home_trainer", "elliptical", "rest")
+INDOOR_SPORTS = ("strength", "indoor_cycling", "home_trainer", "elliptical", "rest", "badminton")
 HEAT_WINDOW_DAYS = 14              # fenêtre glissante, aujourd'hui inclus
 HEAT_THRESHOLD_C_DEFAULT = 25.0    # seuil « séance chaude », configurable ([health].heat_threshold_c)
 
@@ -348,7 +348,7 @@ ASSUMPTIONS = {
                  "(aujourd'hui inclus), jointure de chaque activité OUTDOOR avec le fichier météo "
                  "(`medical/*_meteo.md`) du MÊME JOUR calendaire. Outdoor / indoor : un sport listé "
                  "dans `INDOOR_SPORTS` (`strength`, `indoor_cycling`, `home_trainer`, `elliptical`, "
-                 "`rest`) est exclu ; tout autre sport connu du contrat (`running`, `trail`, `hiking`, "
+                 "`rest`, `badminton`) est exclu ; tout autre sport connu du contrat (`running`, `trail`, `hiking`, "
                  "`walking`, `cycling`, `swimming`, `rowing`) est traité comme outdoor par défaut — le "
                  "contrat ne distingue une variante indoor que pour le cyclisme (`indoor_cycling`/"
                  "`home_trainer` vs `cycling`) ; `swimming`/`rowing` peuvent en pratique se pratiquer "

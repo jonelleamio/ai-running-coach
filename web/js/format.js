@@ -165,7 +165,7 @@ export function daysBetween(a, b) {
 export const SPORT = {
   running: "Course", trail: "Trail", strength: "Renforcement", indoor_cycling: "Vélo d'intérieur",
   home_trainer: "Home trainer", hiking: "Randonnée", walking: "Marche", elliptical: "Elliptique",
-  rest: "Repos", cycling: "Vélo", swimming: "Natation", rowing: "Aviron",
+  rest: "Repos", cycling: "Vélo", swimming: "Natation", rowing: "Aviron", badminton: "Badminton",
 };
 
 export const VERDICT = { green: "Maintenir", amber: "Alléger", red: "Repos" };

@@ -1229,7 +1229,7 @@ def expected_keys(kind: str, data: dict, conf: dict) -> List[str]:
         coros = bool(data.get("coros_activity_id"))
         strava = bool(data.get("strava_activity_id")) or coros
         keys = ["start_time"] if coros else [] if strava else ["garmin_activity_id"]
-        if sport not in ("strength", "rest", "home_trainer", "indoor_cycling", "elliptical"):
+        if sport not in ("strength", "rest", "home_trainer", "indoor_cycling", "elliptical", "badminton"):
             keys.append("distance_m")
         if sport != "rest":
             keys.append("avg_hr_bpm")
