@@ -67,3 +67,9 @@ logs/
 /.impeccable/review/
 # Rendus vidéo (scripts/render_video.py)
 /dist/
+
+# Exports d'appareils et d'applications (Google Takeout, FIT) déposés à la racine — personnels
+/fit/
+# Configs Codex générées par install.sh
+/.agents/
+/.codex/
