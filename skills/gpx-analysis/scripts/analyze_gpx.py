@@ -55,6 +55,8 @@ Prérequis
 - Python 3.8+ (stdlib uniquement)
 """
 
+from __future__ import annotations
+
 import argparse
 import json
 import math
