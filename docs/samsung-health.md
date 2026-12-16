@@ -3,6 +3,13 @@
 Samsung Health can supply sleep already imported into a local Samsung Health MCP database.
 Activity imports, calendars and workout pushes continue to use `[data].source`.
 
+The connector is now developed as [OpenHealth](https://github.com/jonelleamio/OpenHealth)
+(formerly Samsung Health MCP), released as v1.0.0. Only the project and repository names changed.
+Its executables (`samsung-health-mcp-*`), default data directory, Android application and the
+`ARC_SAMSUNG_HEALTH_*` settings below keep their v1 names, so existing installs need no change.
+If you move or rename your local connector checkout, update only the path prefix in
+`ARC_SAMSUNG_HEALTH_MCP_BIN` and in your MCP client command.
+
 ## Enable the local source
 
 Build the Samsung Health MCP connector with the read-only `get_sleep` tool and import a batch
